@@ -6,6 +6,7 @@ build-backend = "hatchling.build"
 name = "deskwatch"
 version = "0.1.0"
 description = "One terminal dashboard for your AI agents, git repos, servers and system stats."
+readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 authors = [{ name = "Khoshimov Shukhratbek" }]
