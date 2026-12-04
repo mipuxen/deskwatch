@@ -104,7 +104,6 @@ deskwatch needs no config file. Everything below is optional.
 | `~/.config/deskwatch/repos` | the same list, one folder per line; `XDG_CONFIG_HOME` moves it |
 | `~/.config/deskwatch/lang/xx.json` | a language pack for this machine only |
 | `CLAUDE_CONFIG_DIR`, `CODEX_HOME` | where the agents panel looks for Claude Code and Codex CLI logs |
-| `--no-color` or `NO_COLOR` | no colors |
 | `--panels id,id` | show only these panels, in this order |
 
 The order of the git settings is: `--git-path` or `DESKWATCH_REPOS`, then the config file, then the current folder
