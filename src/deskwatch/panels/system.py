@@ -13,10 +13,12 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from rich.cells import set_cell_size
 from rich.console import Group, RenderableType
 from rich.text import Text
 
 from deskwatch import theme
+from deskwatch.i18n import t
 from deskwatch.charts import area_chart, sparkline
 from deskwatch.panel import Panel
 
@@ -173,7 +175,7 @@ class SystemPanel(Panel):
                 out.append("  ")
             out.append(f"{label} ", style=theme.MUTED)
             out.append(f"{pct:.0f}%", style=theme.usage_color(pct))
-        return out if out else Text("no data", style=theme.MUTED)
+        return out if out else Text(t("common.no_data"), style=theme.MUTED)
 
     def summary(self, data: SystemStats) -> str:
         bits = []
@@ -181,7 +183,7 @@ class SystemPanel(Panel):
             bits.append(f"CPU {data.cpu_percent:.0f}%")
         if data.mem_total:
             bits.append(f"MEM {100 * data.mem_used / data.mem_total:.0f}%")
-        return "  ".join(bits) or "no data"
+        return "  ".join(bits) or t("common.no_data")
 
     def render(self, data: SystemStats, width: int, height: int) -> RenderableType:
         rows: list[Text] = []
@@ -189,7 +191,7 @@ class SystemPanel(Panel):
         if data.cpu_percent is not None:
             rows.append(_bar("CPU ", data.cpu_percent, f"{data.cpu_percent:5.1f}%", bar_w))
         else:
-            rows.append(Text("CPU   measuring…", style=theme.MUTED))
+            rows.append(Text(t("system.measuring"), style=theme.MUTED))
         if data.mem_total:
             pct = 100 * data.mem_used / data.mem_total
             rows.append(_bar("MEM ", pct, f"{_gib(data.mem_used)}/{_gib(data.mem_total)}", bar_w))
@@ -198,9 +200,9 @@ class SystemPanel(Panel):
             rows.append(_bar("DISK", pct, f"{_gib(data.disk_used)}/{_gib(data.disk_total)}", bar_w))
         info = []
         if data.load:
-            info.append("load " + " ".join(f"{x:.2f}" for x in data.load))
+            info.append(t("system.load") + " " + " ".join(f"{x:.2f}" for x in data.load))
         if data.uptime is not None:
-            info.append("up " + _duration(data.uptime))
+            info.append(t("system.up") + " " + _duration(data.uptime))
         if info:
             rows.append(Text("  ".join(info), style=theme.MUTED))
         spare = height - len(rows) - 1
@@ -209,7 +211,7 @@ class SystemPanel(Panel):
             rows.append(Text(""))
             rows.extend(core_rows)
 
-        charts = [("CPU history", data.cpu_history), ("MEM history", data.mem_history)]
+        charts = [(t("system.cpu_history"), data.cpu_history), (t("system.mem_history"), data.mem_history)]
         charts = [(n, h) for n, h in charts if h]
         spare = height - len(rows) - 1
         rows.extend(_history_rows(charts, width, spare))
@@ -254,7 +256,7 @@ def _history_rows(charts: list, width: int, spare: int) -> list[Text]:
         rows.append(Text(""))
         head = Text()
         for i, (name, _) in enumerate(charts):
-            head.append(f"{name:<{w}}", style=theme.MUTED)
+            head.append(set_cell_size(name, w), style=theme.MUTED)
             if i == 0:
                 head.append("   ")
         rows.append(head)

@@ -174,7 +174,7 @@ SOURCES: list[Source] = [
         lambda: [_env_path("CLAUDE_CONFIG_DIR", ".claude") / "projects"],
         ".jsonl",
         event=claude_event,
-        limits_note="plan limit not in local logs",
+        limits_note="agents.plan_limit",
     ),
     Source(
         "codex",
@@ -190,7 +190,7 @@ SOURCES: list[Source] = [
         lambda: [Path.home() / ".gemini" / "tmp"],
         ".json",
         whole_file_json=gemini_events,
-        limits_note="plan limit not in local logs",
+        limits_note="agents.plan_limit",
     ),
 ]
 
