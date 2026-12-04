@@ -107,3 +107,19 @@ def test_timestamp_forms():
     assert parse_ts("2026-01-02T03:04:05.123456789Z") is not None
     assert parse_ts("2026-01-02T03:04:05.123+00:00") is not None
     assert parse_ts("garbage") is None
+
+
+def test_streamed_message_counts_once_with_its_largest_usage(tmp_path):
+    def line(out):
+        d = claude_line(1, out)
+        d["message"]["usage"]["cache_creation_input_tokens"] = 0
+        d["message"]["usage"]["input_tokens"] = 0
+        return d
+
+    f = tmp_path / "s.jsonl"
+    write(f, [line(5), line(5), line(120)])  # partial, repeat, final
+    r = reader_for(tmp_path)
+    assert r.read()[0].tokens_5h == 120
+    with f.open("a") as fh:
+        fh.write(json.dumps(line(120)) + "\n")
+    assert r.read()[0].tokens_5h == 120

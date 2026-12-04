@@ -5,7 +5,7 @@ Explicit hex values, so the look does not depend on the terminal palette.
 
 TEXT = "#c8ccd4"
 MUTED = "#6b7280"
-FAINT = "#2f3441"  # empty part of a bar / bandning bo'sh qismi
+FAINT = "#3b4252"  # empty part of a bar / bandning bo'sh qismi
 ACCENT = "#5fd7ff"
 GOOD = "#5fd787"
 WARN = "#ffd75f"

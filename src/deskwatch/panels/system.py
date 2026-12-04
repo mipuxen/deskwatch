@@ -13,10 +13,12 @@ from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from rich.cells import set_cell_size
 from rich.console import Group, RenderableType
 from rich.text import Text
 
 from deskwatch import theme
+from deskwatch.i18n import t
 from deskwatch.charts import area_chart, sparkline
 from deskwatch.panel import Panel
 
@@ -173,7 +175,7 @@ class SystemPanel(Panel):
                 out.append("  ")
             out.append(f"{label} ", style=theme.MUTED)
             out.append(f"{pct:.0f}%", style=theme.usage_color(pct))
-        return out if out else Text("no data", style=theme.MUTED)
+        return out if out else Text(t("common.no_data"), style=theme.MUTED)
 
     def summary(self, data: SystemStats) -> str:
         bits = []
@@ -181,15 +183,15 @@ class SystemPanel(Panel):
             bits.append(f"CPU {data.cpu_percent:.0f}%")
         if data.mem_total:
             bits.append(f"MEM {100 * data.mem_used / data.mem_total:.0f}%")
-        return "  ".join(bits) or "no data"
+        return "  ".join(bits) or t("common.no_data")
 
     def render(self, data: SystemStats, width: int, height: int) -> RenderableType:
         rows: list[Text] = []
-        bar_w = max(8, min(30, width - 24))
+        bar_w = max(8, min(60, width - 30))
         if data.cpu_percent is not None:
             rows.append(_bar("CPU ", data.cpu_percent, f"{data.cpu_percent:5.1f}%", bar_w))
         else:
-            rows.append(Text("CPU   measuring…", style=theme.MUTED))
+            rows.append(Text(t("system.measuring"), style=theme.MUTED))
         if data.mem_total:
             pct = 100 * data.mem_used / data.mem_total
             rows.append(_bar("MEM ", pct, f"{_gib(data.mem_used)}/{_gib(data.mem_total)}", bar_w))
@@ -198,27 +200,81 @@ class SystemPanel(Panel):
             rows.append(_bar("DISK", pct, f"{_gib(data.disk_used)}/{_gib(data.disk_total)}", bar_w))
         info = []
         if data.load:
-            info.append("load " + " ".join(f"{x:.2f}" for x in data.load))
+            info.append(t("system.load") + " " + " ".join(f"{x:.2f}" for x in data.load))
         if data.uptime is not None:
-            info.append("up " + _duration(data.uptime))
+            info.append(t("system.up") + " " + _duration(data.uptime))
         if info:
             rows.append(Text("  ".join(info), style=theme.MUTED))
-        if data.cores and height > len(rows) + 3:
-            line = Text("cores ", style=theme.MUTED)
-            line.append_text(sparkline(data.cores, min(len(data.cores), width - 8)))
-            rows.append(line)
+        spare = height - len(rows) - 1
+        if data.cores and spare > 6:
+            core_rows = _core_rows(data.cores, width, max_rows=min(8, spare // 3))
+            rows.append(Text(""))
+            rows.extend(core_rows)
 
-        # Charts take whatever height is left.
-        charts = [("CPU history", data.cpu_history), ("MEM history", data.mem_history)]
+        charts = [(t("system.cpu_history"), data.cpu_history), (t("system.mem_history"), data.mem_history)]
         charts = [(n, h) for n, h in charts if h]
         spare = height - len(rows) - 1
-        rows_each = (spare - 2 * len(charts)) // len(charts) if charts else 0
-        if rows_each >= 2:
-            for name, hist in charts:
-                rows.append(Text(""))
-                rows.append(Text(name, style=theme.MUTED))
-                rows.extend(area_chart(hist, width, rows_each))
-        return Group(*rows)
+        rows.extend(_history_rows(charts, width, spare))
+        return Group(*_no_wrap(rows))
+
+
+def _core_rows(cores: list[float], width: int, max_rows: int) -> list[Text]:
+    """Per-core bars laid out in as many columns as fit."""
+    cell = 26
+    cols = max(1, min(len(cores), width // cell))
+    per_col = -(-len(cores) // cols)  # ceil
+    if per_col > max_rows:  # too many cores for the space: fall back to one strip
+        line = Text("cores ", style=theme.MUTED)
+        line.append_text(sparkline(cores, max(1, min(len(cores), width - 8))))
+        return [line]
+    bar_w = max(6, cell - 14)
+    rows = []
+    for r in range(per_col):
+        row = Text()
+        for c in range(cols):
+            i = c * per_col + r
+            if i >= len(cores):
+                continue
+            row.append(f"{i:<2} ", style=theme.MUTED)
+            row.append_text(_bar("", cores[i], f"{cores[i]:3.0f}%", bar_w))
+            row.append("   ")
+        rows.append(row)
+    return rows
+
+
+def _history_rows(charts: list, width: int, spare: int) -> list[Text]:
+    """CPU and memory history, side by side on wide panels, else stacked."""
+    if not charts:
+        return []
+    side = len(charts) == 2 and width >= 90
+    rows: list[Text] = []
+    if side:
+        w = (width - 3) // 2
+        chart_h = spare - 2
+        if chart_h < 2:
+            return []
+        rows.append(Text(""))
+        head = Text()
+        for i, (name, _) in enumerate(charts):
+            head.append(set_cell_size(name, w), style=theme.MUTED)
+            if i == 0:
+                head.append("   ")
+        rows.append(head)
+        bodies = [area_chart(h, w, chart_h, smooth=True, soft_body=True) for _, h in charts]
+        for left, right in zip(*bodies):
+            row = left.copy()
+            row.append("   ")
+            row.append_text(right)
+            rows.append(row)
+        return rows
+    chart_h = (spare - 2 * len(charts)) // len(charts)
+    if chart_h < 2:
+        return []
+    for name, hist in charts:
+        rows.append(Text(""))
+        rows.append(Text(name, style=theme.MUTED))
+        rows.extend(area_chart(hist, width, chart_h, smooth=True, soft_body=True))
+    return rows
 
 
 def _gib(n: float) -> str:
@@ -244,3 +300,11 @@ def _bar(label: str, pct: float, text: str, width: int) -> Text:
     t.append("░" * (width - filled), style=theme.FAINT)
     t.append(f" {text}")
     return t
+
+
+def _no_wrap(rows: list[Text]) -> list[Text]:
+    """Cut long rows with an ellipsis instead of wrapping them onto more lines."""
+    for row in rows:
+        row.no_wrap = True
+        row.overflow = "ellipsis"
+    return rows

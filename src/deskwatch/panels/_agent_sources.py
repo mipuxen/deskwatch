@@ -42,7 +42,7 @@ class FileState:
     offset: int = 0
     inode: int | None = None
     buckets: dict[int, int] = field(default_factory=dict)  # hour epoch -> tokens
-    seen: set[str] = field(default_factory=set)
+    seen: dict[str, tuple[float, int]] = field(default_factory=dict)  # message key -> (time, tokens counted)
     last_event: float = 0.0
     limits: list[Limit] = field(default_factory=list)
     limits_at: float = 0.0
@@ -174,7 +174,7 @@ SOURCES: list[Source] = [
         lambda: [_env_path("CLAUDE_CONFIG_DIR", ".claude") / "projects"],
         ".jsonl",
         event=claude_event,
-        limits_note="plan limit not in local logs",
+        limits_note="agents.plan_limit",
     ),
     Source(
         "codex",
@@ -190,7 +190,7 @@ SOURCES: list[Source] = [
         lambda: [Path.home() / ".gemini" / "tmp"],
         ".json",
         whole_file_json=gemini_events,
-        limits_note="plan limit not in local logs",
+        limits_note="agents.plan_limit",
     ),
 ]
 
@@ -233,6 +233,7 @@ class AgentUsage:
     limits: list[Limit] = field(default_factory=list)
     limits_note: str = ""
     hourly: list[int] = field(default_factory=list)  # last 24 hours, oldest first
+    daily: list[int] = field(default_factory=list)  # last 7 days (24h slots back from now), oldest first
     files: int = 0  # recent log files that were scanned
     where: str = ""  # first log folder, shown as a hint when there is no usage
 
@@ -263,6 +264,7 @@ class UsageReader:
             )
             best_limit_at = 0.0
             hourly = [0] * 24
+            daily = [0] * WINDOW_DAYS
             for path, st in files:
                 alive.add(path)
                 fs = self._state.setdefault(path, FileState())
@@ -279,6 +281,9 @@ class UsageReader:
                     slot = int((now - hour) // HOUR)
                     if 0 <= slot < 24:
                         hourly[23 - slot] += tok
+                    day_slot = int((now - hour) // 86400)
+                    if 0 <= day_slot < WINDOW_DAYS:
+                        daily[WINDOW_DAYS - 1 - day_slot] += tok
                     if age < WINDOW_DAYS * 86400:
                         usage.tokens_7d += tok
                 usage.last_event = max(usage.last_event, fs.last_event)
@@ -286,6 +291,7 @@ class UsageReader:
                     best_limit_at, usage.limits = fs.limits_at, fs.limits
             # a limit whose reset time already passed is stale.
             usage.hourly = hourly
+            usage.daily = daily
             usage.limits = [l for l in usage.limits if l.resets_at is None or l.resets_at > now]
             out.append(usage)
         for p in list(self._state):
@@ -335,9 +341,13 @@ class UsageReader:
                 if ev:
                     ts, tok, key = ev
                     if key is not None:
-                        if key in fs.seen:
-                            continue
-                        fs.seen.add(key)
+                        # A message can be logged several times while it streams.
+                        # Count it once, and keep the largest usage that was logged.
+                        first_ts, counted = fs.seen.get(key, (ts, 0))
+                        fs.seen[key] = (first_ts, max(counted, tok))
+                        if tok > counted:
+                            _add(fs, first_ts, tok - counted)
+                        continue
                     _add(fs, ts, tok)
             if src.limits:
                 lim = src.limits(obj, now)

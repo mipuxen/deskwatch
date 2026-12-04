@@ -62,6 +62,16 @@ def parse(data: str) -> list[Event]:
     return events
 
 
+def mouse_supported(env: "dict[str, str] | None" = None) -> bool:
+    """False for terminals known to ignore mouse reporting.
+
+    macOS Terminal.app does not send clicks to programs, so the click icons
+    cannot work there; the keyboard shortcuts do the same things.
+    """
+    env = os.environ if env is None else env
+    return env.get("TERM_PROGRAM") != "Apple_Terminal"
+
+
 class Terminal:
     """Context manager around raw input."""
 
@@ -76,13 +86,15 @@ class Terminal:
     def __enter__(self) -> "Terminal":
         self._saved = termios.tcgetattr(self._fd)
         tty.setcbreak(self._fd)
-        sys.stdout.write(MOUSE_ON)
-        sys.stdout.flush()
+        if mouse_supported():
+            sys.stdout.write(MOUSE_ON)
+            sys.stdout.flush()
         return self
 
     def __exit__(self, *exc: object) -> None:
-        sys.stdout.write(MOUSE_OFF)
-        sys.stdout.flush()
+        if mouse_supported():
+            sys.stdout.write(MOUSE_OFF)
+            sys.stdout.flush()
         if self._saved is not None:
             termios.tcsetattr(self._fd, termios.TCSADRAIN, self._saved)
 

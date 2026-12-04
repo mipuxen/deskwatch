@@ -16,7 +16,11 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Topic :: System :: Monitoring",
 ]
-dependencies = ["rich>=13.0"]
+dependencies = [
+    "rich>=13.0",
+    # Full system stats on macOS and Windows. Linux reads /proc and needs nothing extra.
+    "psutil>=5.9; sys_platform != 'linux'",
+]
 
 [project.optional-dependencies]
 # psutil gives full system stats on macOS and Windows. Optional.

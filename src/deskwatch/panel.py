@@ -12,6 +12,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
 
+from deskwatch.i18n import t
 from rich.console import RenderableType
 from rich.text import Text
 
@@ -32,6 +33,12 @@ class Panel(ABC):
 
     # Seconds between two `collect` calls.
     refresh_interval: float = 2.0
+
+    def display_title(self) -> str:
+        """The title in the current language (falls back to `title`)."""
+        key = f"panel.{self.id}.title"
+        text = t(key)
+        return self.title if text == key else text
 
     @abstractmethod
     def collect(self) -> Any:
@@ -125,7 +132,7 @@ def render_body(worker: PanelWorker, width: int, height: int) -> RenderableType:
     """
     snap = worker.snapshot
     if snap.updated_at is None and snap.error is None:
-        return Text("loading…", style="dim")
+        return Text(t("common.loading"), style="dim")
     if snap.data is None and snap.error is not None:
         return Text(snap.error, style="red")
     try:
@@ -139,7 +146,7 @@ def safe_summary(worker: PanelWorker) -> str:
     """
     snap = worker.snapshot
     if snap.data is None:
-        return snap.error or "loading…"
+        return snap.error or t("common.loading")
     try:
         return worker.panel.summary(snap.data)
     except Exception:  # noqa: BLE001

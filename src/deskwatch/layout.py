@@ -9,12 +9,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from rich.cells import cell_len, set_cell_size
 from rich.console import Console, ConsoleOptions, RenderResult
 from rich.segment import Segment
 from rich.style import Style
 from rich.text import Text
 
 from deskwatch import theme
+from deskwatch.i18n import t
 from deskwatch.panel import PanelWorker, render_body, safe_summary, sanitize
 
 COLLAPSED_HEIGHT = 3
@@ -47,6 +49,7 @@ class DashState:
     collapsed: set[str] = field(default_factory=set)
     enlarged: str | None = None
     selected: str | None = None
+    mouse: bool = True  # False where the terminal cannot report clicks
 
     def __post_init__(self) -> None:
         if self.selected is None and self.order:
@@ -116,7 +119,10 @@ def _seg(text: str, style: Style | None = None) -> Segment:
 
 
 def _fit(text: str, width: int) -> str:
-    return text if len(text) <= width else text[: max(0, width - 1)] + "…"
+    """Cut `text` to `width` terminal cells (wide characters count as two)."""
+    if cell_len(text) <= width:
+        return text
+    return set_cell_size(text, max(0, width - 1)).rstrip() + "…"
 
 
 def frame(
@@ -135,11 +141,11 @@ def frame(
     c_icon = ICON_COLLAPSE[1 if collapsed else 0]
     e_icon = ICON_ENLARGE[1 if enlarged else 0]
     right = f" {c_icon} {e_icon} {ICON_HIDE} ─╮"
-    left_room = w - len(right) - 4
+    left_room = w - cell_len(right) - 4
     left = "╭─ " + _fit(sanitize(title), max(1, left_room)) + " "
-    fill = max(0, w - len(left) - len(right))
+    fill = max(0, w - cell_len(left) - cell_len(right))
     top = left + "─" * fill + right
-    base = len(left) + fill
+    base = cell_len(left) + fill
     icons = {
         "collapse": (base + 1, base + 2),
         "enlarge": (base + 3, base + 4),
@@ -226,7 +232,7 @@ def compose(
                     pad=False,
                 )
             fl, icons = frame(
-                worker.panel.title,
+                worker.panel.display_title(),
                 body,
                 w,
                 h,
@@ -273,20 +279,24 @@ def _status_bar(
 
     def add(text: str, style: Style | None = None) -> None:
         nonlocal x
-        text = text[: max(0, width - x)]
+        room = max(0, width - x)
+        if cell_len(text) > room:
+            text = set_cell_size(text, room)
         if text:
             segs.append(_seg(text, style))
-            x += len(text)
+            x += cell_len(text)
 
-    add(" q quit · Tab select · c collapse · f enlarge · x hide ", dim)
+    add(t("bar.help"), dim)
+    if not state.mouse:
+        add(t("bar.no_mouse"), dim)
     hidden = [i for i in state.order if i in state.hidden]
     if hidden:
-        add(" restore: ", dim)
+        add(t("bar.restore"), dim)
         for pid in hidden:
-            label = f" + {sanitize(workers[pid].panel.title)} "
-            if x + len(label) > width:
+            label = f" + {sanitize(workers[pid].panel.display_title())} "
+            if x + cell_len(label) > width:
                 break
-            hits.append(Hit(x, x + len(label), y, "show", pid))
+            hits.append(Hit(x, x + cell_len(label), y, "show", pid))
             add(label, chip)
             add(" ")
     if x < width:
