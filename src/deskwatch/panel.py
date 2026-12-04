@@ -48,6 +48,14 @@ class Panel(ABC):
         """
         return ""
 
+    def status(self, data: Any) -> "str | Text":
+        """Short text for the compact modes (`deskwatch status` and `--compact`).
+
+        Defaults to the collapsed summary; override it when the compact
+        view needs something different.
+        """
+        return self.summary(data)
+
 
 @dataclass
 class Snapshot:

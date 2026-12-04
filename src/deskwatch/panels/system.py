@@ -160,6 +160,21 @@ class SystemPanel(Panel):
             return None
         return 100.0 * (1 - (cur[0] - prev[0]) / d_total)
 
+    def status(self, data: SystemStats) -> Text:
+        out = Text()
+        for label, pct in (
+            ("CPU", data.cpu_percent),
+            ("MEM", 100 * data.mem_used / data.mem_total if data.mem_total else None),
+            ("DISK", 100 * data.disk_used / data.disk_total if data.disk_total else None),
+        ):
+            if pct is None:
+                continue
+            if out:
+                out.append("  ")
+            out.append(f"{label} ", style=theme.MUTED)
+            out.append(f"{pct:.0f}%", style=theme.usage_color(pct))
+        return out if out else Text("no data", style=theme.MUTED)
+
     def summary(self, data: SystemStats) -> str:
         bits = []
         if data.cpu_percent is not None:
