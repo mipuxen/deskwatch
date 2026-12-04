@@ -37,12 +37,27 @@ Every part of the dashboard is a panel, and every panel is one module you can ad
 
 ## Try it
 
+deskwatch needs **Python 3.11 or newer**. Check with `python3 --version`.
+macOS ships an older Python, so install a newer one first (`brew install python@3.12`) and use `python3.12` below.
+
 ```bash
 git clone https://github.com/mipuxen/deskwatch
 cd deskwatch
 python3 -m venv .venv && source .venv/bin/activate
+python -m pip install --upgrade pip
 pip install -e .
 deskwatch
+```
+
+Upgrading pip matters: old versions (before 21.3) cannot install the project in editable mode and fail with
+`File "setup.py" or "setup.cfg" not found`.
+
+Or install it as a tool, without a clone:
+
+```bash
+pipx install git+https://github.com/mipuxen/deskwatch
+# or
+uv tool install git+https://github.com/mipuxen/deskwatch
 ```
 
 `pip install -e ".[full]"` adds `psutil`, which gives full system stats on macOS and Windows. On Linux it is optional.

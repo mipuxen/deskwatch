@@ -134,3 +134,14 @@ def test_once_mode_runs():
     assert out.returncode == 0 and "System" in out.stdout
     bad = subprocess.run([sys.executable, "-m", "deskwatch", "--panels", "nope"], capture_output=True, text=True)
     assert bad.returncode == 2
+
+
+def test_old_python_gets_a_helpful_message():
+    import pytest
+
+    import deskwatch
+
+    deskwatch.check_python((3, 11, 0))
+    with pytest.raises(SystemExit) as exc:
+        deskwatch.check_python((3, 9, 6))
+    assert "3.11" in str(exc.value) and "3.9.6" in str(exc.value)
