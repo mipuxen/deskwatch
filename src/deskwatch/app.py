@@ -100,7 +100,7 @@ def _once(args: argparse.Namespace, console: Console, state: DashState, workers:
     width = console.width if console.is_terminal else max(40, args.width)
     height = console.height if console.is_terminal else 14 * (len(workers) // 2 + 1)
     screen, _ = compose(state, workers, console, width, height)
-    console.print(screen)
+    console.print(screen, crop=False)  # --width may be wider than the console
     return 0
 
 

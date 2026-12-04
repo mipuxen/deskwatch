@@ -25,7 +25,7 @@ Every part of the dashboard is a panel, and every panel is one module you can ad
 |---|---|---|
 | `system` | CPU (also per core), memory, disk, load, uptime | ready |
 | `agents` | token usage (5h, 24h, 7d) and limits for Claude Code, Codex CLI and Gemini CLI | ready |
-| `git` | state of your git repositories | planned |
+| `git` | branch, changes, ahead/behind and last commit of the git repos in your code folders (read-only, no network) | ready |
 | `servers` | local ports and services | planned |
 
 ## Install

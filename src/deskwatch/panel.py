@@ -31,6 +31,9 @@ class Panel(ABC):
     # Text shown in the panel's title bar.
     title: str = ""
 
+    # Where the panel sits in the grid: lower comes first (ties: by id).
+    rank: int = 100
+
     # Seconds between two `collect` calls.
     refresh_interval: float = 2.0
 

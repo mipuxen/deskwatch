@@ -28,5 +28,19 @@
   "agents.summary": "{count} ta topildi",
   "agents.summary_active": ", faol: {names}",
   "agents.status_idle": "24 soatda faollik yo'q",
-  "agents.status_label": "AI"
+  "agents.status_label": "AI",
+  "panel.git.title": "Git repolar",
+  "git.none": "{where} ichida git repo topilmadi",
+  "git.none_short": "repo yo'q",
+  "git.no_git": "git o'rnatilmagan",
+  "git.changed": "{n} o'zgargan",
+  "git.new": "{n} yangi",
+  "git.conflicts": "{n} to'qnashuv",
+  "git.clean": "toza",
+  "git.repos": "repo",
+  "git.dirty": "o'zgarishli",
+  "git.more": "… yana {count} ta",
+  "git.summary": "{count} repo, {dirty} tasida o'zgarish bor",
+  "git.status_label": "GIT",
+  "git.footer": "Faqat o'qiydi, faqat mahalliy. Qidirilgan joy: {where}"
 }

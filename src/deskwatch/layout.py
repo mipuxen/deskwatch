@@ -210,7 +210,7 @@ def compose(
             return COLLAPSED_HEIGHT
         w = width // cols
         natural = len(console.render_lines(
-            render_body(workers[pid], w - 4, 200),
+            render_body(workers[pid], w - 4, avail - 2),
             console.options.update_width(w - 4),
             pad=False,
         ))

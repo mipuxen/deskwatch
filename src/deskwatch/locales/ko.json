@@ -28,5 +28,19 @@
   "agents.summary": "{count}개 발견",
   "agents.summary_active": ", 활성: {names}",
   "agents.status_idle": "24시간 동안 활동 없음",
-  "agents.status_label": "AI"
+  "agents.status_label": "AI",
+  "panel.git.title": "Git 저장소",
+  "git.none": "{where}에서 git 저장소를 찾지 못했습니다",
+  "git.none_short": "저장소 없음",
+  "git.no_git": "git이 설치되어 있지 않습니다",
+  "git.changed": "{n}개 변경",
+  "git.new": "{n}개 신규",
+  "git.conflicts": "충돌 {n}개",
+  "git.clean": "깨끗함",
+  "git.repos": "저장소",
+  "git.dirty": "변경 있음",
+  "git.more": "… 외 {count}개",
+  "git.summary": "저장소 {count}개, 변경 있음 {dirty}개",
+  "git.status_label": "GIT",
+  "git.footer": "읽기 전용, 로컬 전용. 검색 위치: {where}"
 }
