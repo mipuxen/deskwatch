@@ -1,0 +1,331 @@
+"""Readers for local AI agent logs (token usage and limits).
+
+Everything here only READS files that the agents already wrote on this
+machine. Nothing is sent anywhere. Files are read incrementally (only
+the new bytes since the last cycle) so the dashboard stays smooth even
+with many large logs. To support a new agent, add one `Source`.
+
+Note: the Codex CLI and Gemini CLI readers follow their documented
+log layouts but are best-effort; formats can change between versions.
+Claude: the local logs do not contain plan limits, so only usage is shown.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable, Iterator
+
+HOUR = 3600
+WINDOW_DAYS = 7
+MAX_FILES = 2000  # safety cap
+MAX_READ = 8 * 1024 * 1024  # bytes per file per cycle / bir siklda fayldan
+MAX_JSON_FILE = 20 * 1024 * 1024  # whole-file JSON logs larger than this are skipped
+
+
+@dataclass
+class Limit:
+    """A usage limit the agent itself reported."""
+
+    label: str
+    used_percent: float
+    resets_at: float | None = None  # epoch seconds
+
+
+@dataclass
+class FileState:
+    offset: int = 0
+    inode: int | None = None
+    buckets: dict[int, int] = field(default_factory=dict)  # hour epoch -> tokens
+    seen: set[str] = field(default_factory=set)
+    last_event: float = 0.0
+    limits: list[Limit] = field(default_factory=list)
+    limits_at: float = 0.0
+
+
+def parse_ts(value: object) -> float | None:
+    """ISO-8601 or epoch (s/ms) to epoch seconds."""
+    try:
+        if isinstance(value, (int, float)):
+            v = float(value)
+            return v / 1000 if v > 1e11 else v
+        if isinstance(value, str):
+            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt.timestamp()
+    except (ValueError, OverflowError):
+        pass
+    return None
+
+
+def _int(v: object) -> int:
+    return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
+
+
+# --- line parsers: obj -> (timestamp, tokens, dedupe key | None) -------------------
+
+
+def claude_event(obj: dict) -> tuple[float, int, str | None] | None:
+    if obj.get("type") != "assistant":
+        return None
+    msg = obj.get("message")
+    usage = msg.get("usage") if isinstance(msg, dict) else None
+    ts = parse_ts(obj.get("timestamp"))
+    if not isinstance(usage, dict) or ts is None:
+        return None
+    # cache reads are not counted: they are re-reads, not new usage.
+    tokens = (
+        _int(usage.get("input_tokens"))
+        + _int(usage.get("output_tokens"))
+        + _int(usage.get("cache_creation_input_tokens"))
+    )
+    key = f"{msg.get('id')}:{obj.get('requestId')}" if msg.get("id") else None
+    return ts, tokens, key
+
+
+def codex_event(obj: dict) -> tuple[float, int, str | None] | None:
+    payload = obj.get("payload")
+    if obj.get("type") != "event_msg" or not isinstance(payload, dict):
+        return None
+    if payload.get("type") != "token_count":
+        return None
+    info = payload.get("info")
+    ts = parse_ts(obj.get("timestamp"))
+    if not isinstance(info, dict) or ts is None:
+        return None
+    last = info.get("last_token_usage")
+    if not isinstance(last, dict):
+        return None
+    tokens = _int(last.get("input_tokens")) + _int(last.get("output_tokens"))
+    return ts, tokens, None
+
+
+def codex_limits(obj: dict, now: float) -> list[Limit] | None:
+    payload = obj.get("payload")
+    if not isinstance(payload, dict) or payload.get("type") != "token_count":
+        return None
+    rl = payload.get("rate_limits")
+    if not isinstance(rl, dict):
+        return None
+    out = []
+    for key, label in (("primary", "5h"), ("secondary", "weekly")):
+        w = rl.get(key)
+        if not isinstance(w, dict) or not isinstance(w.get("used_percent"), (int, float)):
+            continue
+        reset = None
+        if isinstance(w.get("resets_in_seconds"), (int, float)):
+            reset = now + float(w["resets_in_seconds"])
+        elif isinstance(w.get("resets_at"), (int, float)):
+            reset = float(w["resets_at"])
+        if isinstance(w.get("window_minutes"), (int, float)):
+            m = int(w["window_minutes"])
+            label = f"{m // 60}h" if m < 2880 else f"{round(m / 1440)}d"
+        out.append(Limit(label, float(w["used_percent"]), reset))
+    return out or None
+
+
+# --- sources -------------------------------------------------------------------------
+
+
+@dataclass
+class Source:
+    """One agent. `roots` are searched for `suffix` files.
+    """
+
+    id: str
+    name: str
+    roots: Callable[[], list[Path]]
+    suffix: str
+    event: Callable[[dict], tuple[float, int, str | None] | None] | None = None
+    limits: Callable[[dict, float], list[Limit] | None] | None = None
+    whole_file_json: Callable[[dict], Iterator[tuple[float, int]]] | None = None
+    limits_note: str = ""
+
+
+def _env_path(var: str, default: str) -> Path:
+    return Path(os.environ.get(var) or Path.home() / default).expanduser()
+
+
+def gemini_events(doc: dict) -> Iterator[tuple[float, int]]:
+    for m in doc.get("messages") or []:
+        if not isinstance(m, dict) or m.get("type") != "gemini":
+            continue
+        t = m.get("tokens")
+        ts = parse_ts(m.get("timestamp"))
+        if isinstance(t, dict) and ts is not None:
+            total = _int(t.get("total")) or _int(t.get("input")) + _int(t.get("output"))
+            yield ts, total
+
+
+SOURCES: list[Source] = [
+    Source(
+        "claude",
+        "Claude Code",
+        lambda: [_env_path("CLAUDE_CONFIG_DIR", ".claude") / "projects"],
+        ".jsonl",
+        event=claude_event,
+        limits_note="plan limit not in local logs",
+    ),
+    Source(
+        "codex",
+        "Codex CLI",
+        lambda: [_env_path("CODEX_HOME", ".codex") / "sessions"],
+        ".jsonl",
+        event=codex_event,
+        limits=codex_limits,
+    ),
+    Source(
+        "gemini",
+        "Gemini CLI",
+        lambda: [Path.home() / ".gemini" / "tmp"],
+        ".json",
+        whole_file_json=gemini_events,
+        limits_note="plan limit not in local logs",
+    ),
+]
+
+
+def find_files(roots: list[Path], suffix: str, since: float) -> list[tuple[Path, os.stat_result]]:
+    """Recently modified regular files. Symlinks are not followed.
+    """
+    found: list[tuple[Path, os.stat_result]] = []
+    stack = [r for r in roots if r.is_dir()]
+    while stack and len(found) < MAX_FILES:
+        d = stack.pop()
+        try:
+            with os.scandir(d) as it:
+                for e in it:
+                    try:
+                        if e.is_symlink():
+                            continue
+                        if e.is_dir(follow_symlinks=False):
+                            stack.append(Path(e.path))
+                        elif e.name.endswith(suffix):
+                            st = e.stat(follow_symlinks=False)
+                            if st.st_mtime >= since:
+                                found.append((Path(e.path), st))
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return found
+
+
+@dataclass
+class AgentUsage:
+    id: str
+    name: str
+    detected: bool
+    tokens_5h: int = 0
+    tokens_24h: int = 0
+    tokens_7d: int = 0
+    last_event: float = 0.0
+    limits: list[Limit] = field(default_factory=list)
+    limits_note: str = ""
+
+
+class UsageReader:
+    """Keeps per-file state between cycles; `read()` returns fresh totals.
+    """
+
+    def __init__(self, sources: list[Source] | None = None) -> None:
+        self.sources = sources if sources is not None else SOURCES
+        self._state: dict[Path, FileState] = {}
+
+    def read(self, now: float | None = None) -> list[AgentUsage]:
+        now = time.time() if now is None else now
+        since = now - WINDOW_DAYS * 86400
+        out = []
+        alive: set[Path] = set()
+        for src in self.sources:
+            roots = src.roots()
+            files = find_files(roots, src.suffix, since)
+            usage = AgentUsage(src.id, src.name, any(r.is_dir() for r in roots), limits_note=src.limits_note)
+            best_limit_at = 0.0
+            for path, st in files:
+                alive.add(path)
+                fs = self._state.setdefault(path, FileState())
+                try:
+                    self._update(src, path, st, fs, now)
+                except OSError:
+                    continue
+                for hour, tok in fs.buckets.items():
+                    age = now - hour
+                    if age < 5 * HOUR + HOUR:  # bucket start within 5h (+ bucket width)
+                        usage.tokens_5h += tok
+                    if age < 24 * HOUR + HOUR:
+                        usage.tokens_24h += tok
+                    if age < WINDOW_DAYS * 86400:
+                        usage.tokens_7d += tok
+                usage.last_event = max(usage.last_event, fs.last_event)
+                if fs.limits and fs.limits_at > best_limit_at:
+                    best_limit_at, usage.limits = fs.limits_at, fs.limits
+            # a limit whose reset time already passed is stale.
+            usage.limits = [l for l in usage.limits if l.resets_at is None or l.resets_at > now]
+            out.append(usage)
+        for p in list(self._state):
+            if p not in alive:
+                del self._state[p]
+        return out
+
+    def _update(self, src: Source, path: Path, st: os.stat_result, fs: FileState, now: float) -> None:
+        if src.whole_file_json is not None:
+            if fs.offset == st.st_mtime_ns or st.st_size > MAX_JSON_FILE:
+                return
+            fs.offset = st.st_mtime_ns
+            fs.buckets.clear()
+            try:
+                doc = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+            except ValueError:
+                return
+            if isinstance(doc, dict):
+                for ts, tok in src.whole_file_json(doc):
+                    _add(fs, ts, tok)
+            return
+
+        if fs.inode != st.st_ino or st.st_size < fs.offset:  # new or truncated file
+            fs.offset, fs.inode = 0, st.st_ino
+            fs.buckets.clear()
+            fs.seen.clear()
+        if st.st_size == fs.offset:
+            return
+        with open(path, "rb") as f:
+            f.seek(fs.offset)
+            chunk = f.read(MAX_READ)
+        end = chunk.rfind(b"\n")
+        if end < 0:
+            if len(chunk) >= MAX_READ:  # a monster line: skip it
+                fs.offset += len(chunk)
+            return
+        fs.offset += end + 1
+        for raw in chunk[:end].split(b"\n"):
+            try:
+                obj = json.loads(raw)
+            except ValueError:
+                continue
+            if not isinstance(obj, dict):
+                continue
+            if src.event:
+                ev = src.event(obj)
+                if ev:
+                    ts, tok, key = ev
+                    if key is not None:
+                        if key in fs.seen:
+                            continue
+                        fs.seen.add(key)
+                    _add(fs, ts, tok)
+            if src.limits:
+                lim = src.limits(obj, now)
+                if lim:
+                    fs.limits, fs.limits_at = lim, parse_ts(obj.get("timestamp")) or now
+
+
+def _add(fs: FileState, ts: float, tokens: int) -> None:
+    hour = int(ts // HOUR * HOUR)
+    fs.buckets[hour] = fs.buckets.get(hour, 0) + tokens
+    fs.last_event = max(fs.last_event, ts)
