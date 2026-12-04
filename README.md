@@ -13,68 +13,60 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.svg" width="900" alt="deskwatch showing the AI agents and System panels">
+  <img src="docs/screenshot.svg" width="900" alt="deskwatch showing the AI agents and System panels with demo data">
 </p>
 
 ## What it is
 
-deskwatch is a small Python script that draws a live dashboard in your terminal with [rich](https://github.com/Textualize/rich).
+deskwatch is a small Python program that draws a live dashboard in your terminal with [rich](https://github.com/Textualize/rich).
 Every part of the dashboard is a panel, and every panel is one module you can add or delete.
 
 | Panel | Shows | Status |
 |---|---|---|
-| `system` | CPU, memory, disk, load, uptime | ready |
-| `agents` | token usage (5h, 24h, 7d) and limits for Claude Code, Codex CLI and Gemini CLI | ready |
+| `system` | CPU (also per core), memory, disk, load, uptime, 10 minute history | ready |
+| `agents` | token usage (5h, 24h, 7d), hourly and daily charts, and limits for Claude Code, Codex CLI and Gemini CLI | ready |
 | `git` | state of your git repositories | planned |
 | `servers` | local ports and services | planned |
 
-## Rules it follows
-
-- **Read-only.** It reads files and system counters. It never writes, deletes or changes anything.
-- **Offline.** There is no network code. Nothing is sent anywhere.
-- **Contained.** Each panel runs on its own thread. A slow or crashing panel only affects its own frame.
-- **Safe output.** Text that comes from files or processes is stripped of control characters before it is drawn.
-
 ## Install
 
-deskwatch needs **Python 3.9 or newer**. macOS already has it, so there is nothing to install first. Pick one:
+One command (macOS and Linux, needs Python 3.9 or newer, which macOS already has):
 
 ```bash
-# 1. pipx (keeps it isolated, puts `deskwatch` on your PATH)
-brew install pipx && pipx ensurepath      # once; then open a new terminal
-pipx install git+https://github.com/mipuxen/deskwatch
-
-# 2. uv
-uv tool install git+https://github.com/mipuxen/deskwatch
-
-# 3. plain pip, no setup needed (works even with an old pip)
-python3 -m venv ~/.deskwatch
-~/.deskwatch/bin/pip install git+https://github.com/mipuxen/deskwatch
-~/.deskwatch/bin/deskwatch
+curl -fsSL https://raw.githubusercontent.com/mipuxen/deskwatch/main/install.sh | sh
 ```
 
-Then run `deskwatch`. To update, run the same install command again with `--upgrade` (`pipx upgrade deskwatch` or `uv tool upgrade deskwatch`).
-
-For full system stats on macOS and Windows add `psutil`: `pipx install "deskwatch[full] @ git+https://github.com/mipuxen/deskwatch"`, or
-`pipx inject deskwatch psutil`.
-
-## Develop it
+[`install.sh`](install.sh) is short, read it first if you like. It uses `pipx` or `uv` if you have them, and otherwise a private
+virtual environment, and it never uses `sudo`. Then:
 
 ```bash
-git clone https://github.com/mipuxen/deskwatch
-cd deskwatch
-python3 -m venv .venv && source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -e ".[dev,full]"
-pytest
+deskwatch
 ```
 
-Upgrade pip first: versions before 21.3 cannot install the project in editable mode and fail with
-`File "setup.py" or "setup.cfg" not found`. The non-editable installs above are not affected.
+If your shell says `command not found`, the installer prints the one line to add to `~/.zshrc` (macOS) or `~/.bashrc`.
 
-## Using it
+**No agent logs yet?** Run `deskwatch --demo` to see everything with made-up data. Nothing is read from your machine in demo mode.
 
-The live view needs a terminal on Linux or macOS. Elsewhere, `deskwatch` prints one snapshot.
+### Other ways to install
+
+```bash
+pipx install git+https://github.com/mipuxen/deskwatch        # pipx
+uv tool install git+https://github.com/mipuxen/deskwatch     # uv
+python3 -m venv ~/.deskwatch && ~/.deskwatch/bin/pip install git+https://github.com/mipuxen/deskwatch
+```
+
+The last one needs no extra tools and works even with an old pip. To update, run the same command again with `--upgrade`
+(`pipx upgrade deskwatch`, `uv tool upgrade deskwatch`).
+
+To remove it: `pipx uninstall deskwatch`, or `uv tool uninstall deskwatch`, or delete `~/.local/share/deskwatch` and `~/.local/bin/deskwatch` if you used the installer's virtual environment.
+
+On macOS and Windows `psutil` is installed automatically for full system stats. On Linux deskwatch reads `/proc` and needs nothing extra.
+
+## Quick tour
+
+1. Run `deskwatch`. Both panels are visible and expanded.
+2. Click the icons in a panel's title bar, or use the keys, to collapse, enlarge or hide it.
+3. Press `q` to quit.
 
 | Action | Mouse | Keyboard |
 |---|---|---|
@@ -86,16 +78,18 @@ The live view needs a terminal on Linux or macOS. Elsewhere, `deskwatch` prints 
 | Leave full screen | click `■` | `Esc` |
 | Quit | | `q` |
 
-All panels are visible by default. The layout is two columns, and one column on terminals narrower than 80 columns.
+macOS Terminal.app does not send mouse clicks to programs, so use the keys there (iTerm2, Ghostty, WezTerm, Kitty and
+most other terminals support clicks). The layout is two columns, and one column on terminals narrower than 80 columns.
 
 | Option | Meaning |
 |---|---|
+| `--demo` | made-up data, nothing is read from your machine |
 | `--list` | list the available panels |
 | `--panels id,id` | show only these panels, in this order |
 | `--once` | print one snapshot and exit |
+| `--width N` | with `--once`, the snapshot width |
 | `status` | print a one-line summary and exit |
 | `--compact` | small live strip instead of the full dashboard |
-| `--width N` | with `--once`, the snapshot width |
 
 ## Background modes
 
@@ -113,7 +107,7 @@ set -g status-interval 10
 set -g status-right '#(deskwatch status) '
 ```
 
-or a shell prompt (`PS1`, starship custom module). `--panels` works here too, for example `deskwatch status --panels system`.
+or a shell prompt (`PS1`, a starship custom module). `--panels` works here too, for example `deskwatch status --panels system`.
 
 `deskwatch --compact` shows one colored row per panel and updates in place. Run it in a small terminal pane or at the bottom of a tmux window.
 Every panel gets its compact text from its `status()` method, which defaults to the collapsed summary, so new panels appear in both modes.
@@ -123,9 +117,11 @@ Every panel gets its compact text from its `status()` method, which defaults to 
 It reads the logs that the agents already keep on your machine: `~/.claude/projects`, `~/.codex/sessions` and `~/.gemini/tmp`
 (`CLAUDE_CONFIG_DIR` and `CODEX_HOME` are respected). Files are read incrementally, so it stays light with large logs.
 
+- Usage covers the last 5 hours, 24 hours and 7 days. A message that is logged several times while it streams is counted once,
+  with the largest usage that was logged. Cache re-reads are not counted as usage.
 - **Claude Code** and **Gemini CLI** do not write their plan limits to local files, so only usage is shown for them.
 - **Codex CLI** writes its rate limits to its logs, so those are shown as bars with the time left until reset.
-- Cache re-reads are not counted as usage.
+- An agent with no logs in the last 7 days says so, and shows which folder it looked in.
 
 ## Add a panel
 
@@ -150,6 +146,38 @@ class MyPanel(Panel):
 ```
 
 It shows up on the next start. To remove a panel, delete its file. Packages can also provide panels through the `deskwatch.panels` entry point group.
+Each panel runs on its own thread, so a slow or crashing panel only affects its own frame.
+
+## Privacy and safety
+
+- **Read-only.** It reads files and system counters. It never writes, deletes or changes anything.
+- **Offline.** There is no network code. Nothing is sent anywhere.
+- **Safe output.** Text that comes from files or processes is stripped of control characters before it is drawn.
+- **Small footprint.** Logs are read incrementally with size caps, and symlinks are not followed.
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| `command not found: deskwatch` | Add `~/.local/bin` to your PATH (the installer prints the line), then open a new terminal. |
+| `File "setup.py" or "setup.cfg" not found` | An old pip is trying an editable install. Use the install command above, or run `python -m pip install --upgrade pip` first. |
+| Clicking icons does nothing | You are probably in macOS Terminal.app. Use the keys (`c`, `f`, `x`, `Tab`). |
+| An agent shows "no activity" | It has no log files from the last 7 days in the folder shown under its name. |
+| `deskwatch needs Python 3.9 or newer` | Install a newer Python (`brew install python@3.12`) and run the installer again. |
+| The screen looks cramped or garbled | Use a terminal with true colour and Unicode, at least 80 columns wide. |
+
+## Develop it
+
+```bash
+git clone https://github.com/mipuxen/deskwatch
+cd deskwatch
+python3 -m venv .venv && source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -e ".[dev]"
+pytest
+```
+
+Upgrade pip first: versions before 21.3 cannot install the project in editable mode.
 
 ## License
 

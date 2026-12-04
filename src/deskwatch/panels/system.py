@@ -213,7 +213,7 @@ class SystemPanel(Panel):
         charts = [(n, h) for n, h in charts if h]
         spare = height - len(rows) - 1
         rows.extend(_history_rows(charts, width, spare))
-        return Group(*rows)
+        return Group(*_no_wrap(rows))
 
 
 def _core_rows(cores: list[float], width: int, max_rows: int) -> list[Text]:
@@ -298,3 +298,11 @@ def _bar(label: str, pct: float, text: str, width: int) -> Text:
     t.append("░" * (width - filled), style=theme.FAINT)
     t.append(f" {text}")
     return t
+
+
+def _no_wrap(rows: list[Text]) -> list[Text]:
+    """Cut long rows with an ellipsis instead of wrapping them onto more lines."""
+    for row in rows:
+        row.no_wrap = True
+        row.overflow = "ellipsis"
+    return rows
