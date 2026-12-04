@@ -232,6 +232,7 @@ class AgentUsage:
     last_event: float = 0.0
     limits: list[Limit] = field(default_factory=list)
     limits_note: str = ""
+    hourly: list[int] = field(default_factory=list)  # last 24 hours, oldest first
     files: int = 0  # recent log files that were scanned
     where: str = ""  # first log folder, shown as a hint when there is no usage
 
@@ -261,6 +262,7 @@ class UsageReader:
                 where=_tilde(roots[0]) if roots else "",
             )
             best_limit_at = 0.0
+            hourly = [0] * 24
             for path, st in files:
                 alive.add(path)
                 fs = self._state.setdefault(path, FileState())
@@ -274,12 +276,16 @@ class UsageReader:
                         usage.tokens_5h += tok
                     if age < 24 * HOUR + HOUR:
                         usage.tokens_24h += tok
+                    slot = int((now - hour) // HOUR)
+                    if 0 <= slot < 24:
+                        hourly[23 - slot] += tok
                     if age < WINDOW_DAYS * 86400:
                         usage.tokens_7d += tok
                 usage.last_event = max(usage.last_event, fs.last_event)
                 if fs.limits and fs.limits_at > best_limit_at:
                     best_limit_at, usage.limits = fs.limits_at, fs.limits
             # a limit whose reset time already passed is stale.
+            usage.hourly = hourly
             usage.limits = [l for l in usage.limits if l.resets_at is None or l.resets_at > now]
             out.append(usage)
         for p in list(self._state):

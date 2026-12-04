@@ -9,13 +9,15 @@ from __future__ import annotations
 import os
 import shutil
 import time
-from dataclasses import dataclass
+from collections import deque
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from rich.console import Group, RenderableType
 from rich.text import Text
 
 from deskwatch import theme
+from deskwatch.charts import area_chart, sparkline
 from deskwatch.panel import Panel
 
 try:  # optional dependency
@@ -36,6 +38,9 @@ class SystemStats:
     disk_used: int | None = None
     load: tuple[float, float, float] | None = None
     uptime: float | None = None
+    cores: list[float] = field(default_factory=list)
+    cpu_history: list[float] = field(default_factory=list)
+    mem_history: list[float] = field(default_factory=list)
 
 
 def _read(path: str) -> str | None:
@@ -74,6 +79,9 @@ def parse_meminfo(text: str) -> tuple[int, int] | None:
     return total, total - avail
 
 
+HISTORY = 600  # samples kept for the charts (10 minutes at 1 sample per second)
+
+
 class SystemPanel(Panel):
     id = "system"
     title = "System"
@@ -82,16 +90,21 @@ class SystemPanel(Panel):
     def __init__(self) -> None:
         # Previous /proc/stat reading, needed to compute CPU % over time.
         self._prev_cpu: tuple[int, int] | None = None
+        self._prev_cores: list[tuple[int, int]] = []
+        self._cpu_hist: deque = deque(maxlen=HISTORY)
+        self._mem_hist: deque = deque(maxlen=HISTORY)
 
     def collect(self) -> SystemStats:
         s = SystemStats()
         if psutil is not None:
             s.cpu_percent = psutil.cpu_percent(interval=None)
+            s.cores = list(psutil.cpu_percent(interval=None, percpu=True))
             vm = psutil.virtual_memory()
             s.mem_total, s.mem_used = vm.total, vm.total - vm.available
             s.uptime = time.time() - psutil.boot_time()
         else:
             s.cpu_percent = self._proc_cpu()
+            s.cores = self._proc_cores()
             mem = parse_meminfo(_read("/proc/meminfo") or "")
             if mem:
                 s.mem_total, s.mem_used = mem
@@ -110,7 +123,32 @@ class SystemPanel(Panel):
             s.load = os.getloadavg()
         except (OSError, AttributeError):
             pass
+        if s.cpu_percent is not None:
+            self._cpu_hist.append(s.cpu_percent)
+        if s.mem_total:
+            self._mem_hist.append(100 * s.mem_used / s.mem_total)
+        s.cpu_history = list(self._cpu_hist)
+        s.mem_history = list(self._mem_hist)
         return s
+
+    def _proc_cores(self) -> list[float]:
+        """Per-core CPU % from /proc/stat (Linux only)."""
+        text = _read("/proc/stat") or ""
+        cur: list[tuple[int, int]] = []
+        for line in text.splitlines():
+            head = line.split(" ", 1)[0]
+            if head.startswith("cpu") and head != "cpu":
+                t = parse_cpu_times(line.replace(head, "cpu", 1))
+                if t:
+                    cur.append(t)
+        prev, self._prev_cores = self._prev_cores, cur
+        if len(prev) != len(cur):
+            return []
+        out = []
+        for (pi, pt), (ci, ct) in zip(prev, cur):
+            d = ct - pt
+            out.append(100.0 * (1 - (ci - pi) / d) if d > 0 else 0.0)
+        return out
 
     def _proc_cpu(self) -> float | None:
         cur = parse_cpu_times(_read("/proc/stat") or "")
@@ -150,6 +188,21 @@ class SystemPanel(Panel):
             info.append("up " + _duration(data.uptime))
         if info:
             rows.append(Text("  ".join(info), style=theme.MUTED))
+        if data.cores and height > len(rows) + 3:
+            line = Text("cores ", style=theme.MUTED)
+            line.append_text(sparkline(data.cores, min(len(data.cores), width - 8)))
+            rows.append(line)
+
+        # Charts take whatever height is left.
+        charts = [("CPU history", data.cpu_history), ("MEM history", data.mem_history)]
+        charts = [(n, h) for n, h in charts if h]
+        spare = height - len(rows) - 1
+        rows_each = (spare - 2 * len(charts)) // len(charts) if charts else 0
+        if rows_each >= 2:
+            for name, hist in charts:
+                rows.append(Text(""))
+                rows.append(Text(name, style=theme.MUTED))
+                rows.extend(area_chart(hist, width, rows_each))
         return Group(*rows)
 
 
