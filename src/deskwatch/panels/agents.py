@@ -64,7 +64,7 @@ class AgentsPanel(Panel):
             active = a.last_event and now - a.last_event < ACTIVE_WITHIN
             out.append("● " if active else "○ ", style=theme.GOOD if active else theme.MUTED)
             out.append(f"{sanitize(a.name)} ", style=theme.TEXT)
-            out.append(f"{short(a.tokens_24h)}/24h", style=theme.MUTED)
+            out.append(short(a.tokens_24h), style=theme.MUTED)
             for lim in a.limits:
                 out.append(f" {lim.label} {lim.used_percent:.0f}%", style=theme.usage_color(lim.used_percent))
             shown += 1
