@@ -152,13 +152,7 @@ def _git(path: Path, *args: str) -> str:
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_CONFIG_NOSYSTEM": "1",
     }
-    # Newer git may start background maintenance (and leave .git/objects/maintenance.lock behind) after a
-    # command. Switch it off so reading a repo never writes into it.
-    cmd = [
-        "git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
-        "-c", "maintenance.auto=false", "-c", "gc.auto=0",
-        "-C", str(path), *args,
-    ]
+    cmd = ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C", str(path), *args]
     out = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=GIT_TIMEOUT, stdin=subprocess.DEVNULL)
     if out.returncode != 0:
         raise RuntimeError((out.stderr.strip().splitlines() or ["git failed"])[0])
