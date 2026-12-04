@@ -175,7 +175,7 @@ Each panel runs on its own thread, so a slow or crashing panel only affects its 
 
 | Problem | What to do |
 |---|---|
-| `command not found: deskwatch` | Add `~/.local/bin` to your PATH (the installer prints the line), then open a new terminal. |
+| `command not found: deskwatch` | Open a new terminal tab. The installer adds `~/.local/bin` to your PATH in `~/.zshrc` (or `~/.bash_profile`/`~/.bashrc`) for you; if your shell is something else it prints the line to add. Set `DESKWATCH_NO_PATH=1` to stop it editing that file. |
 | `File "setup.py" or "setup.cfg" not found` | An old pip is trying an editable install. Use the install command above, or run `python -m pip install --upgrade pip` first. |
 | Clicking icons does nothing | You are probably in macOS Terminal.app. Use the keys (`c`, `f`, `x`, `Tab`). |
 | An agent shows "no activity" | It has no log files from the last 7 days in the folder shown under its name. |
