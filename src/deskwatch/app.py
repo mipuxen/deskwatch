@@ -8,6 +8,7 @@ nothing is sent over the network.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import time
 
@@ -36,6 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--compact", action="store_true", help="small live strip instead of the full dashboard (Ctrl+C quits)")
     p.add_argument("--lang", metavar="CODE", help="interface language (en, uz, ru, ko, or a pack you added); default: from the system locale")
+    p.add_argument("--git-path", metavar="DIR", action="append", help="folder with git repos for the git panel (repeat it for more); replaces the default search")
     p.add_argument("--demo", action="store_true", help="show made-up data instead of reading this machine")
     p.add_argument("--list", action="store_true", help="list available panels and exit")
     p.add_argument("--panels", metavar="ID,ID", help="show only these panels, in this order")
@@ -51,6 +53,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.lang and shown != args.lang.strip().lower():
         print(f"deskwatch: unknown language '{args.lang}'. available: {', '.join(i18n.available())}", file=sys.stderr)
         return 2
+    if args.git_path:
+        os.environ["DESKWATCH_REPOS"] = os.pathsep.join(args.git_path)
     available = discover()
 
     if args.list:

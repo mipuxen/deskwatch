@@ -193,10 +193,10 @@ class SystemPanel(Panel):
             info.append(t("system.up") + " " + _duration(data.uptime))
         if info:
             rows.append(Text("  ".join(info), style=theme.MUTED))
-        spare = height - len(rows) - 1
-        if data.cores and spare >= 3:
+        spare = height - len(rows)
+        if data.cores and spare >= 2:
             core_rows = _core_rows(data.cores, width, max_rows=8)
-            if len(core_rows) + 1 > spare:  # not enough room: one strip instead
+            if len(core_rows) + 1 > spare:  # not enough room (a blank row comes first): one strip instead
                 core_rows = _core_rows(data.cores, width, max_rows=0)
             rows.append(Text(""))
             rows.extend(core_rows)

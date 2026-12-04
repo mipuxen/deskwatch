@@ -126,3 +126,64 @@ def test_panel_handles_no_repos_and_hostile_names(tmp_path):
     c = Console(width=80, record=True, file=open("/dev/null", "w"))
     c.print(panel.render(GitData([evil], "~"), 78, 6))
     assert "\x1b" not in c.export_text()
+
+
+def test_protected_folders_are_never_opened(tmp_path, monkeypatch):
+    # A home-like folder: repos in Documents or Desktop must not be found, and the
+    # folders must not even be looked into (that is what triggers the macOS prompt).
+    for name in ("Documents", "Desktop", "Downloads", "Library"):
+        (tmp_path / name / "proj" / ".git").mkdir(parents=True)
+    (tmp_path / "code" / "ok" / ".git").mkdir(parents=True)
+    opened = []
+    real = Path.iterdir
+
+    def spy(self):
+        opened.append(self.name)
+        return real(self)
+
+    monkeypatch.setattr(Path, "iterdir", spy)
+    found = [p.name for p in find_repos([tmp_path])]
+    assert found == ["ok"]
+    assert not {"Documents", "Desktop", "Downloads", "Library"} & set(opened)
+
+
+def test_explicit_folder_is_allowed_even_in_a_protected_place(tmp_path):
+    root = tmp_path / "Documents" / "code"
+    (root / "mine" / ".git").mkdir(parents=True)
+    assert [p.name for p in find_repos([root])] == ["mine"]
+
+
+def test_config_file_and_priority(tmp_path):
+    cfg = tmp_path / "deskwatch" / "repos"
+    cfg.parent.mkdir()
+    cfg.write_text("# my code\n~/work/a\n\n/srv/b  # server\n")
+    env = {"XDG_CONFIG_HOME": str(tmp_path)}
+    assert gitmod.default_roots(env) == [Path("~/work/a").expanduser(), Path("/srv/b")]
+    env["DESKWATCH_REPOS"] = "/x"  # the option or variable wins over the file
+    assert gitmod.default_roots(env) == [Path("/x")]
+
+
+def test_git_path_option_sets_the_search_folders(monkeypatch, tmp_path):
+    from deskwatch import app
+
+    monkeypatch.delenv("DESKWATCH_REPOS", raising=False)
+    monkeypatch.setattr("sys.argv", ["deskwatch"])
+    app.main(["--git-path", str(tmp_path), "--panels", "git", "--once"])
+    import os
+    assert os.environ["DESKWATCH_REPOS"] == str(tmp_path)
+    monkeypatch.delenv("DESKWATCH_REPOS")
+
+
+@needs_git
+def test_a_slow_repo_cannot_hold_up_the_panel(tmp_path, monkeypatch):
+    for i in range(4):
+        make_repo(tmp_path / "code" / f"r{i}")
+    monkeypatch.setenv("DESKWATCH_REPOS", str(tmp_path / "code"))
+    monkeypatch.setattr(gitmod, "READ_BUDGET", 0.0)  # budget used up at once
+    panel = GitPanel()
+    first = panel.collect()
+    assert len(first.repos) <= 1  # at most the repo read before the deadline check
+    monkeypatch.setattr(gitmod, "READ_BUDGET", 30.0)
+    for _ in range(5):  # a few refreshes read everything, oldest first
+        data = panel.collect()
+    assert len(data.repos) == 4
