@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776ab">
+  <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-3776ab">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Read-only" src="https://img.shields.io/badge/mode-read--only-5fd787">
   <img alt="No network" src="https://img.shields.io/badge/network-none-5fd7ff">
@@ -35,17 +35,42 @@ Every part of the dashboard is a panel, and every panel is one module you can ad
 - **Contained.** Each panel runs on its own thread. A slow or crashing panel only affects its own frame.
 - **Safe output.** Text that comes from files or processes is stripped of control characters before it is drawn.
 
-## Try it
+## Install
+
+deskwatch needs **Python 3.9 or newer**. macOS already has it, so there is nothing to install first. Pick one:
+
+```bash
+# 1. pipx (keeps it isolated, puts `deskwatch` on your PATH)
+brew install pipx && pipx ensurepath      # once; then open a new terminal
+pipx install git+https://github.com/mipuxen/deskwatch
+
+# 2. uv
+uv tool install git+https://github.com/mipuxen/deskwatch
+
+# 3. plain pip, no setup needed (works even with an old pip)
+python3 -m venv ~/.deskwatch
+~/.deskwatch/bin/pip install git+https://github.com/mipuxen/deskwatch
+~/.deskwatch/bin/deskwatch
+```
+
+Then run `deskwatch`. To update, run the same install command again with `--upgrade` (`pipx upgrade deskwatch` or `uv tool upgrade deskwatch`).
+
+For full system stats on macOS and Windows add `psutil`: `pipx install "deskwatch[full] @ git+https://github.com/mipuxen/deskwatch"`, or
+`pipx inject deskwatch psutil`.
+
+## Develop it
 
 ```bash
 git clone https://github.com/mipuxen/deskwatch
 cd deskwatch
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e .
-deskwatch
+python -m pip install --upgrade pip
+pip install -e ".[dev,full]"
+pytest
 ```
 
-`pip install -e ".[full]"` adds `psutil`, which gives full system stats on macOS and Windows. On Linux it is optional.
+Upgrade pip first: versions before 21.3 cannot install the project in editable mode and fail with
+`File "setup.py" or "setup.cfg" not found`. The non-editable installs above are not affected.
 
 ## Using it
 
@@ -102,13 +127,6 @@ class MyPanel(Panel):
 ```
 
 It shows up on the next start. To remove a panel, delete its file. Packages can also provide panels through the `deskwatch.panels` entry point group.
-
-## Development
-
-```bash
-pip install -e ".[dev]"
-pytest
-```
 
 ## License
 
