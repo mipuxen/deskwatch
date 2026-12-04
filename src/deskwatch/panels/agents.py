@@ -11,6 +11,7 @@ from rich.console import Group, RenderableType
 from rich.text import Text
 
 from deskwatch import theme
+from deskwatch.charts import area_chart
 from deskwatch.panel import Panel, sanitize
 from deskwatch.panels._agent_sources import AgentUsage, UsageReader
 
@@ -52,6 +53,7 @@ class AgentsPanel(Panel):
     def render(self, data: list[AgentUsage], width: int, height: int) -> RenderableType:
         now = time.time()
         rows: list[Text] = []
+        charted: list[tuple[int, AgentUsage]] = []  # (row index to insert after, agent)
         for a in data:
             if not a.detected:
                 rows.append(Text(f"○ {sanitize(a.name)}  not detected", style=theme.MUTED))
@@ -77,7 +79,37 @@ class AgentsPanel(Panel):
                 rows.append(_limit_row(lim.label, lim.used_percent, lim.resets_at, now, width))
             if not a.limits and a.limits_note:
                 rows.append(Text(f"    limit: {a.limits_note}", style=theme.MUTED))
+            if a.tokens_24h > 0:
+                charted.append((len(rows), a))
+
+        # Give every chart an equal share of the height that is left over.
+        if charted:
+            spare = height - len(rows) - 1
+            each = (spare - 2 * len(charted)) // len(charted)
+            if each >= 2:
+                each = min(each, 12)
+                out: list[Text] = []
+                at = {i: a for i, a in charted}
+                for i, r in enumerate(rows):
+                    out.append(r)
+                    if i + 1 in at:
+                        out.extend(_hour_chart(at[i + 1], width, each))
+                rows = out
         return Group(*rows)
+
+
+def _hour_chart(a: AgentUsage, width: int, rows: int) -> list[Text]:
+    inner = width - 4
+    stretch = max(1, min(4, inner // 24))
+    peak = max(a.hourly) or 1
+    out = [Text(f"    tokens per hour, last 24h (peak {short(peak)})", style=theme.MUTED)]
+    for line in area_chart(a.hourly, 24 * stretch, rows, vmax=peak, color=theme.ACCENT, stretch=stretch):
+        row = Text("    ")
+        row.append_text(line)
+        out.append(row)
+    out.append(Text("    24h ago" + " " * max(1, 24 * stretch - 10) + "now", style=theme.MUTED))
+    out.append(Text(""))
+    return out
 
 
 def _limit_row(label: str, pct: float, resets_at: float | None, now: float, width: int) -> Text:
