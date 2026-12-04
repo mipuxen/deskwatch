@@ -87,3 +87,13 @@ def test_panel_renders_without_data():
     assert p.render(data, 80, 12) is not None
     assert isinstance(p.summary(data), str)
     assert short(950) == "950" and short(12300) == "12.3k" and short(4_500_000) == "4.5M"
+
+
+def test_timestamp_forms():
+    from deskwatch.panels._agent_sources import parse_ts
+
+    base = parse_ts("2026-01-02T03:04:05Z")
+    assert parse_ts("2026-01-02T03:04:05.5Z") == base + 0.5
+    assert parse_ts("2026-01-02T03:04:05.123456789Z") is not None
+    assert parse_ts("2026-01-02T03:04:05.123+00:00") is not None
+    assert parse_ts("garbage") is None

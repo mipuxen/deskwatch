@@ -141,7 +141,7 @@ def test_old_python_gets_a_helpful_message():
 
     import deskwatch
 
-    deskwatch.check_python((3, 11, 0))
+    deskwatch.check_python((3, 9, 0))
     with pytest.raises(SystemExit) as exc:
-        deskwatch.check_python((3, 9, 6))
-    assert "3.11" in str(exc.value) and "3.9.6" in str(exc.value)
+        deskwatch.check_python((3, 8, 6))
+    assert "3.9" in str(exc.value) and "3.8.6" in str(exc.value)
