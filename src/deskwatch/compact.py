@@ -27,12 +27,12 @@ def warm_up(workers: dict[str, PanelWorker]) -> None:
         w.collect_once()
 
 
-def status_text(worker: PanelWorker) -> Text:
+def status_text(worker: PanelWorker, brief: bool = False) -> Text:
     snap = worker.snapshot
     if snap.data is None:
         return Text(snap.error or "loading…", style=theme.MUTED)
     try:
-        value = worker.panel.status(snap.data)
+        value = worker.panel.brief(snap.data) if brief else worker.panel.status(snap.data)
     except Exception as exc:  # noqa: BLE001 - one panel must not break the line
         return Text(f"{type(exc).__name__}", style=theme.BAD)
     if isinstance(value, Text) and value.plain == sanitize(value.plain):

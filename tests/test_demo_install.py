@@ -63,3 +63,21 @@ def test_installer_reinstalls_instead_of_keeping_an_old_copy():
     text = (ROOT / "install.sh").read_text()
     # pip would skip a git URL whose version number did not change, so the old copy is removed first.
     assert "pip uninstall" in text and "--no-cache-dir" in text
+
+
+def test_summary_row_fits_all_four_demo_panels_at_140_columns():
+    import io
+
+    from rich.console import Console
+
+    from deskwatch.demo import DEMO_PANELS
+    from deskwatch.layout import DashState, compose
+    from deskwatch.panel import PanelWorker
+
+    workers = {k: PanelWorker(v()) for k, v in sorted(DEMO_PANELS.items(), key=lambda kv: kv[1].rank)}
+    for w in workers.values():
+        w.collect_once()
+    console = Console(width=140, height=34, file=io.StringIO())
+    screen, _ = compose(DashState(order=list(workers)), workers, console, 140, 34)
+    head = "".join(seg.text for seg in screen.lines[0])
+    assert all(word in head for word in ("CPU", "AI", "GIT", "PORTS")) and "…" not in head
