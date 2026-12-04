@@ -75,13 +75,13 @@ class DemoAgentsPanel(AgentsPanel):
         return [
             AgentUsage("claude", "Claude Code", True, sum(claude_h[-5:]), sum(claude_h), sum(days(1_900_000, 1.0)),
                        now - 20, hourly=claude_h, daily=days(1_900_000, 1.0),
-                       limits_note="plan limit not in local logs", files=12),
+                       limits_note="agents.plan_limit", files=12),
             AgentUsage("codex", "Codex CLI", True, sum(codex_h[-5:]), sum(codex_h), sum(days(700_000, 2.0)),
                        now - 90, hourly=codex_h, daily=days(700_000, 2.0), files=5,
                        limits=[Limit("5h", 38.0, now + 3 * 3600 + 600), Limit("7d", 12.0, now + 4 * 86400)]),
             AgentUsage("gemini", "Gemini CLI", True, sum(gemini_h[-5:]), sum(gemini_h), sum(days(300_000, 4.0)),
                        now - 7200, hourly=gemini_h, daily=days(300_000, 4.0),
-                       limits_note="plan limit not in local logs", files=3),
+                       limits_note="agents.plan_limit", files=3),
         ]
 
 

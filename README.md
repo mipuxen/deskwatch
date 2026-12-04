@@ -76,6 +76,7 @@ On macOS and Windows `psutil` is installed automatically for full system stats. 
 | Bring a hidden panel back | click its chip in the bottom bar | `a` restores all |
 | Move the selection | click a panel | `Tab` |
 | Leave full screen | click `■` | `Esc` |
+| Switch language | | `l` |
 | Quit | | `q` |
 
 macOS Terminal.app does not send mouse clicks to programs, so use the keys there (iTerm2, Ghostty, WezTerm, Kitty and
@@ -83,6 +84,7 @@ most other terminals support clicks). The layout is two columns, and one column 
 
 | Option | Meaning |
 |---|---|
+| `--lang CODE` | interface language: `en`, `uz`, `ru`, `ko` (default: your system language) |
 | `--demo` | made-up data, nothing is read from your machine |
 | `--list` | list the available panels |
 | `--panels id,id` | show only these panels, in this order |
@@ -122,6 +124,20 @@ It reads the logs that the agents already keep on your machine: `~/.claude/proje
 - **Claude Code** and **Gemini CLI** do not write their plan limits to local files, so only usage is shown for them.
 - **Codex CLI** writes its rate limits to its logs, so those are shown as bars with the time left until reset.
 - An agent with no logs in the last 7 days says so, and shows which folder it looked in.
+
+## Languages
+
+The interface is available in English, Uzbek (`uz`), Russian (`ru`) and Korean (`ko`). deskwatch picks the language of your system
+(`LANG`), or use `--lang ko`, or set `DESKWATCH_LANG=uz`, or press `l` inside the dashboard to switch. Agent names, units and
+numbers are not translated.
+
+To add or fix a language, copy [`src/deskwatch/locales/en.json`](src/deskwatch/locales/en.json) to `xx.json` (a two or three letter code),
+translate the values, and keep the `{placeholders}` as they are. Then either open a pull request that adds the file to
+`src/deskwatch/locales/`, or put it in `~/.config/deskwatch/lang/xx.json` to use it on your machine only.
+
+Language packs are data, never code, so they cannot run anything. Every pack goes through the same checks: the file is small and a
+regular file, only keys from the English pack are accepted, texts are short and stripped of control characters, and only simple
+`{name}` placeholders are allowed. Anything that fails the checks falls back to English. Packs are never downloaded.
 
 ## Add a panel
 
@@ -163,6 +179,7 @@ Each panel runs on its own thread, so a slow or crashing panel only affects its 
 | `File "setup.py" or "setup.cfg" not found` | An old pip is trying an editable install. Use the install command above, or run `python -m pip install --upgrade pip` first. |
 | Clicking icons does nothing | You are probably in macOS Terminal.app. Use the keys (`c`, `f`, `x`, `Tab`). |
 | An agent shows "no activity" | It has no log files from the last 7 days in the folder shown under its name. |
+| The language is wrong | Use `--lang xx`, `DESKWATCH_LANG=xx`, or press `l`. |
 | `deskwatch needs Python 3.9 or newer` | Install a newer Python (`brew install python@3.12`) and run the installer again. |
 | The screen looks cramped or garbled | Use a terminal with true colour and Unicode, at least 80 columns wide. |
 

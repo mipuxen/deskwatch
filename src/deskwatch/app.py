@@ -15,7 +15,7 @@ from rich.console import Console
 from rich.live import Live
 
 from deskwatch import __version__
-from deskwatch import compact
+from deskwatch import compact, i18n
 from deskwatch.layout import DashState, compose, hit_test
 from deskwatch.panel import PanelWorker
 from deskwatch.registry import discover
@@ -35,6 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="`status` prints a one-line summary and exits (for tmux or a shell prompt)",
     )
     p.add_argument("--compact", action="store_true", help="small live strip instead of the full dashboard (Ctrl+C quits)")
+    p.add_argument("--lang", metavar="CODE", help="interface language (en, uz, ru, ko, or a pack you added); default: from the system locale")
     p.add_argument("--demo", action="store_true", help="show made-up data instead of reading this machine")
     p.add_argument("--list", action="store_true", help="list available panels and exit")
     p.add_argument("--panels", metavar="ID,ID", help="show only these panels, in this order")
@@ -46,6 +47,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    shown = i18n.setup(args.lang)
+    if args.lang and shown != args.lang.strip().lower():
+        print(f"deskwatch: unknown language '{args.lang}'. available: {', '.join(i18n.available())}", file=sys.stderr)
+        return 2
     available = discover()
 
     if args.list:
@@ -137,6 +142,8 @@ def _key(state: DashState, key: str) -> str | None:
         state.move_selection(1)
     elif key in ("shift-tab", "left", "up"):
         state.move_selection(-1)
+    elif key == "l":
+        i18n.next_language()
     elif key == "esc":
         state.enlarged = None
     elif key == "a":

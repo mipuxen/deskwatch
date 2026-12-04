@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import time
 
+from rich.cells import cell_len
 from rich.console import Group, RenderableType
 from rich.text import Text
 
 from deskwatch import theme
+from deskwatch.i18n import t
 from deskwatch.charts import area_chart
 from deskwatch.panel import Panel, sanitize
 from deskwatch.panels._agent_sources import AgentUsage, UsageReader
@@ -48,11 +50,12 @@ class AgentsPanel(Panel):
     def summary(self, data: list[AgentUsage]) -> str:
         active = [a.name for a in data if a.last_event and time.time() - a.last_event < ACTIVE_WITHIN]
         found = sum(1 for a in data if a.detected)
-        return f"{found} detected" + (f", active: {', '.join(active)}" if active else "")
+        text = t("agents.summary", count=found)
+        return text + (t("agents.summary_active", names=", ".join(active)) if active else "")
 
     def status(self, data: list[AgentUsage]) -> Text:
         now = time.time()
-        out = Text("AI ", style=theme.MUTED)
+        out = Text(t("agents.status_label") + " ", style=theme.MUTED)
         shown = 0
         for a in data:
             if not a.detected or a.tokens_24h == 0:
@@ -67,7 +70,7 @@ class AgentsPanel(Panel):
                 out.append(f" {lim.label} {lim.used_percent:.0f}%", style=theme.usage_color(lim.used_percent))
             shown += 1
         if not shown:
-            out.append("no activity in 24h", style=theme.MUTED)
+            out.append(t("agents.status_idle"), style=theme.MUTED)
         return out
 
     def render(self, data: list[AgentUsage], width: int, height: int) -> RenderableType:
@@ -76,7 +79,7 @@ class AgentsPanel(Panel):
         charted: list[tuple[int, AgentUsage]] = []  # (row index to insert after, agent)
         for a in data:
             if not a.detected:
-                rows.append(Text(f"○ {sanitize(a.name)}  not detected ({a.where})", style=theme.MUTED))
+                rows.append(Text("○ " + t("agents.not_detected", name=sanitize(a.name), where=a.where), style=theme.MUTED))
                 continue
             active = a.last_event and now - a.last_event < ACTIVE_WITHIN
             head = Text()
@@ -85,9 +88,9 @@ class AgentsPanel(Panel):
             rows.append(head)
             if a.tokens_7d == 0:
                 if a.files:
-                    hint = f"no token usage found in {a.files} recent log file(s)"
+                    hint = t("agents.no_usage", files=a.files)
                 else:
-                    hint = f"no activity in the last 7 days ({a.where})"
+                    hint = t("agents.no_activity", where=a.where)
                 rows.append(Text(f"    {hint}", style=theme.MUTED))
                 continue
             usage = Text("    ")
@@ -98,7 +101,7 @@ class AgentsPanel(Panel):
             for lim in a.limits:
                 rows.append(_limit_row(lim.label, lim.used_percent, lim.resets_at, now, width))
             if not a.limits and a.limits_note:
-                rows.append(Text(f"    limit: {a.limits_note}", style=theme.MUTED))
+                rows.append(Text("    " + t("agents.limit_prefix", note=t(a.limits_note)), style=theme.MUTED))
             if a.tokens_24h > 0:
                 charted.append((len(rows), a))
 
@@ -120,13 +123,13 @@ class AgentsPanel(Panel):
                     out.append(r)
                     if i + 1 in at:
                         a = at[i + 1]
-                        out.extend(_bar_chart("tokens per hour, last 24h", a.hourly, width, each, ("24h ago", "now")))
+                        out.extend(_bar_chart(t("agents.chart_hour"), a.hourly, width, each, (t("agents.ago_24h"), t("agents.now"))))
                         if kinds == 2:
-                            out.extend(_bar_chart("tokens per day, last 7 days", a.daily, width, each, ("7d ago", "today")))
+                            out.extend(_bar_chart(t("agents.chart_day"), a.daily, width, each, (t("agents.ago_7d"), t("agents.today"))))
                 rows = out
         if height - len(rows) >= 3:
             rows.append(Text(""))
-            rows.append(Text("Local logs only. Nothing leaves this machine.", style=theme.MUTED))
+            rows.append(Text(t("agents.footer"), style=theme.MUTED))
         return Group(*_no_wrap(rows))
 
 
@@ -136,12 +139,12 @@ def _bar_chart(title: str, values: list[int], width: int, rows: int, ends: tuple
     stretch = max(1, inner // len(values))
     chart_w = len(values) * stretch
     peak = max(values) or 1
-    out = [Text(f"    {title} (peak {short(peak)})", style=theme.MUTED)]
+    out = [Text(f"    {title} ({t('agents.peak', value=short(peak))})", style=theme.MUTED)]
     for line in area_chart(values, chart_w, rows, vmax=peak, color=theme.ACCENT, stretch=stretch):
         row = Text("    ")
         row.append_text(line)
         out.append(row)
-    gap = max(1, chart_w - len(ends[0]) - len(ends[1]))
+    gap = max(1, chart_w - cell_len(ends[0]) - cell_len(ends[1]))
     out.append(Text("    " + ends[0] + " " * gap + ends[1], style=theme.MUTED))
     out.append(Text(""))
     return out
@@ -151,13 +154,13 @@ def _limit_row(label: str, pct: float, resets_at: float | None, now: float, widt
     pct = max(0.0, min(100.0, pct))
     bar_w = max(8, min(24, width - 30))
     filled = round(bar_w * pct / 100)
-    t = Text(f"    {label:<6}")
-    t.append("█" * filled, style=theme.usage_color(pct))
-    t.append("░" * (bar_w - filled), style=theme.FAINT)
-    t.append(f" {pct:.0f}%")
+    row = Text(f"    {label:<6}")
+    row.append("█" * filled, style=theme.usage_color(pct))
+    row.append("░" * (bar_w - filled), style=theme.FAINT)
+    row.append(f" {pct:.0f}%")
     if resets_at:
-        t.append(f"  resets in {until(resets_at, now)}", style=theme.MUTED)
-    return t
+        row.append("  " + t("agents.resets_in", time=until(resets_at, now)), style=theme.MUTED)
+    return row
 
 
 def _no_wrap(rows: list[Text]) -> list[Text]:
