@@ -17,11 +17,14 @@ from rich.text import Text
 
 from deskwatch import theme
 from deskwatch.i18n import t
+from deskwatch.compact import status_text
 from deskwatch.panel import PanelWorker, render_body, safe_summary, sanitize
 
 COLLAPSED_HEIGHT = 3
 MIN_HEIGHT = 5
 TWO_COLUMNS_FROM = 80
+HEADER_FROM = 14  # terminal rows needed before the summary row is shown
+HEADER_HEIGHT = 2
 
 ICON_COLLAPSE = ("▾", "▸")  # expanded, collapsed
 ICON_ENLARGE = ("□", "■")  # normal, enlarged
@@ -191,10 +194,29 @@ def compose(
 ) -> tuple[Screen, list[Hit]]:
     """Build the full screen and the list of clickable regions.
     """
-    avail = max(1, height - 1)  # last row is the status bar
+    head_n = HEADER_HEIGHT if height >= HEADER_FROM else 0
+    avail = max(1, height - 1 - head_n)  # last row is the status bar
     ids = state.visible()
     cols = 2 if width >= TWO_COLUMNS_FROM and len(ids) > 1 else 1
     rows = [ids[i : i + cols] for i in range(0, len(ids), cols)]
+
+    # How many rows each panel needs for its content (plus the frame). A panel
+    # never gets more than that, so the dashboard stays compact. An enlarged
+    # panel is the exception: it takes all the room.
+    def wanted(pid: str) -> int:
+        if state.enlarged == pid:
+            return avail
+        if pid in state.collapsed:
+            return COLLAPSED_HEIGHT
+        w = width // cols
+        natural = len(console.render_lines(
+            render_body(workers[pid], w - 4, 200),
+            console.options.update_width(w - 4),
+            pad=False,
+        ))
+        return natural + 2
+
+    want = [max(MIN_HEIGHT, *(wanted(p) for p in r)) for r in rows]
 
     # Row heights. Collapsed-only rows are small; others share the rest.
     is_flex = [any(p not in state.collapsed for p in r) for r in rows]
@@ -202,18 +224,19 @@ def compose(
     flex_n = is_flex.count(True)
     heights: list[int] = []
     left = max(0, avail - fixed)
-    for flex in is_flex:
+    for flex, w_h in zip(is_flex, want):
         if not flex:
             heights.append(COLLAPSED_HEIGHT)
         else:
             share = left // flex_n
-            heights.append(max(MIN_HEIGHT, share))
-            left -= share
+            h = min(max(MIN_HEIGHT, share), w_h)
+            heights.append(h)
+            left -= h
             flex_n -= 1
 
     lines: list[Line] = []
     hits: list[Hit] = []
-    y = 0
+    y = head_n
     for r, row_h in zip(rows, heights):
         cell_w = width // cols
         cells: list[list[Line]] = []
@@ -260,12 +283,33 @@ def compose(
     lines = lines[:avail]
     while len(lines) < avail:
         lines.append(_blank(width))
+    if head_n:
+        lines = _header(console, workers, ids, width) + lines
 
-    status, status_hits = _status_bar(state, workers, width, avail)
+    status, status_hits = _status_bar(state, workers, width, height - 1)
     lines.append(status)
     # Specific icon hits must win over the generic "select" hit of a panel.
     hits = [h for h in hits if h.action != "select"] + [h for h in hits if h.action == "select"]
     return Screen(lines), hits + status_hits
+
+
+def _header(console: Console, workers: dict[str, PanelWorker], ids: list[str], width: int) -> list[Line]:
+    """The summary row: every visible panel's short status on one line."""
+    text = Text(" ")
+    for pid in ids:
+        part = status_text(workers[pid])
+        if not part.plain:
+            continue
+        if len(text.plain) > 1:
+            text.append("   │   ", style=theme.FAINT)
+        text.append_text(part)
+    text.truncate(width, overflow="ellipsis")
+    rule = Text("─" * width, style=theme.FAINT)
+    out: list[Line] = []
+    for row in (text, rule):
+        line = console.render_lines(row, console.options.update_dimensions(width, 1), pad=True)[0]
+        out.append(line)
+    return out
 
 
 def _status_bar(

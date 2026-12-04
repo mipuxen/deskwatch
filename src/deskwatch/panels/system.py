@@ -9,7 +9,6 @@ from __future__ import annotations
 import os
 import shutil
 import time
-from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -19,7 +18,7 @@ from rich.text import Text
 
 from deskwatch import theme
 from deskwatch.i18n import t
-from deskwatch.charts import area_chart, sparkline
+from deskwatch.charts import sparkline
 from deskwatch.panel import Panel
 
 try:  # optional dependency
@@ -41,8 +40,6 @@ class SystemStats:
     load: tuple[float, float, float] | None = None
     uptime: float | None = None
     cores: list[float] = field(default_factory=list)
-    cpu_history: list[float] = field(default_factory=list)
-    mem_history: list[float] = field(default_factory=list)
 
 
 def _read(path: str) -> str | None:
@@ -81,8 +78,6 @@ def parse_meminfo(text: str) -> tuple[int, int] | None:
     return total, total - avail
 
 
-HISTORY = 600  # samples kept for the charts (10 minutes at 1 sample per second)
-
 
 class SystemPanel(Panel):
     id = "system"
@@ -93,8 +88,6 @@ class SystemPanel(Panel):
         # Previous /proc/stat reading, needed to compute CPU % over time.
         self._prev_cpu: tuple[int, int] | None = None
         self._prev_cores: list[tuple[int, int]] = []
-        self._cpu_hist: deque = deque(maxlen=HISTORY)
-        self._mem_hist: deque = deque(maxlen=HISTORY)
 
     def collect(self) -> SystemStats:
         s = SystemStats()
@@ -125,12 +118,6 @@ class SystemPanel(Panel):
             s.load = os.getloadavg()
         except (OSError, AttributeError):
             pass
-        if s.cpu_percent is not None:
-            self._cpu_hist.append(s.cpu_percent)
-        if s.mem_total:
-            self._mem_hist.append(100 * s.mem_used / s.mem_total)
-        s.cpu_history = list(self._cpu_hist)
-        s.mem_history = list(self._mem_hist)
         return s
 
     def _proc_cores(self) -> list[float]:
@@ -206,15 +193,12 @@ class SystemPanel(Panel):
         if info:
             rows.append(Text("  ".join(info), style=theme.MUTED))
         spare = height - len(rows) - 1
-        if data.cores and spare > 6:
-            core_rows = _core_rows(data.cores, width, max_rows=min(8, spare // 3))
+        if data.cores and spare >= 3:
+            core_rows = _core_rows(data.cores, width, max_rows=8)
+            if len(core_rows) + 1 > spare:  # not enough room: one strip instead
+                core_rows = _core_rows(data.cores, width, max_rows=0)
             rows.append(Text(""))
             rows.extend(core_rows)
-
-        charts = [(t("system.cpu_history"), data.cpu_history), (t("system.mem_history"), data.mem_history)]
-        charts = [(n, h) for n, h in charts if h]
-        spare = height - len(rows) - 1
-        rows.extend(_history_rows(charts, width, spare))
         return Group(*_no_wrap(rows))
 
 
@@ -239,45 +223,6 @@ def _core_rows(cores: list[float], width: int, max_rows: int) -> list[Text]:
             row.append_text(_bar("", cores[i], f"{cores[i]:3.0f}%", bar_w))
             row.append("   ")
         rows.append(row)
-    return rows
-
-
-# One colour per history chart, so a chart reads as one clean shape.
-_SERIES = (theme.ACCENT, theme.VIOLET)
-
-
-def _history_rows(charts: list, width: int, spare: int) -> list[Text]:
-    """CPU and memory history, side by side on wide panels, else stacked."""
-    if not charts:
-        return []
-    side = len(charts) == 2 and width >= 90
-    rows: list[Text] = []
-    if side:
-        w = (width - 3) // 2
-        chart_h = spare - 2
-        if chart_h < 2:
-            return []
-        rows.append(Text(""))
-        head = Text()
-        for i, (name, _) in enumerate(charts):
-            head.append(set_cell_size(name, w), style=theme.MUTED)
-            if i == 0:
-                head.append("   ")
-        rows.append(head)
-        bodies = [area_chart(h, w, chart_h, color=_SERIES[i % 2], smooth=True, soft_body=True) for i, (_, h) in enumerate(charts)]
-        for left, right in zip(*bodies):
-            row = left.copy()
-            row.append("   ")
-            row.append_text(right)
-            rows.append(row)
-        return rows
-    chart_h = (spare - 2 * len(charts)) // len(charts)
-    if chart_h < 2:
-        return []
-    for i, (name, hist) in enumerate(charts):
-        rows.append(Text(""))
-        rows.append(Text(name, style=theme.MUTED))
-        rows.extend(area_chart(hist, width, chart_h, color=_SERIES[i % 2], smooth=True, soft_body=True))
     return rows
 
 

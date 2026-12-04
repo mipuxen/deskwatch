@@ -118,8 +118,8 @@ def test_layout_stays_aligned_in_every_language(code):
         for line in screen.lines:
             assert sum(seg.cell_length for seg in line) == width, (code, width)
         # the icons stay where the hit boxes say they are
-        top = "".join(seg.text for seg in screen.lines[0])
         icon = next(h for h in hits if h.action == "collapse")
+        top = "".join(seg.text for seg in screen.lines[icon.y])
         assert "▾" in top and cell_len(top[: top.index("▾")]) == icon.x0
 
 

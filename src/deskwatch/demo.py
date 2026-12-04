@@ -10,7 +10,7 @@ import time
 from deskwatch.panel import Panel
 from deskwatch.panels._agent_sources import AgentUsage, Limit
 from deskwatch.panels.agents import AgentsPanel
-from deskwatch.panels.system import HISTORY, SystemPanel, SystemStats
+from deskwatch.panels.system import SystemPanel, SystemStats
 
 
 def _wave(t: float, period: float, low: float, high: float, phase: float = 0.0) -> float:
@@ -19,13 +19,6 @@ def _wave(t: float, period: float, low: float, high: float, phase: float = 0.0) 
 
 class DemoSystemPanel(SystemPanel):
     """System panel fed by smooth, repeating fake load."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        now = time.time()
-        for i in range(HISTORY // 2, 0, -1):  # start with a filled history
-            self._cpu_hist.append(self._cpu(now - i))
-            self._mem_hist.append(self._mem(now - i))
 
     @staticmethod
     def _cpu(t: float) -> float:
@@ -38,8 +31,6 @@ class DemoSystemPanel(SystemPanel):
     def collect(self) -> SystemStats:
         t = time.time()
         cpu, mem = self._cpu(t), self._mem(t)
-        self._cpu_hist.append(cpu)
-        self._mem_hist.append(mem)
         gib = 2**30
         cores = [min(100.0, max(0.0, cpu + _wave(t, 5 + i, -25, 30, i))) for i in range(8)]
         return SystemStats(
@@ -51,8 +42,6 @@ class DemoSystemPanel(SystemPanel):
             load=(cpu / 25, cpu / 28, cpu / 32),
             uptime=3 * 86400 + 5 * 3600,
             cores=cores,
-            cpu_history=list(self._cpu_hist),
-            mem_history=list(self._mem_hist),
         )
 
 
