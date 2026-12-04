@@ -81,3 +81,16 @@ def test_summary_row_fits_all_four_demo_panels_at_140_columns():
     screen, _ = compose(DashState(order=list(workers)), workers, console, 140, 34)
     head = "".join(seg.text for seg in screen.lines[0])
     assert all(word in head for word in ("CPU", "AI", "GIT", "PORTS")) and "…" not in head
+
+
+def test_no_color_flag_prints_without_color_codes(capsys, monkeypatch):
+    from deskwatch.app import main
+
+    monkeypatch.setenv("FORCE_COLOR", "1")  # make rich emit colors even though the output is captured
+    monkeypatch.setenv("COLORTERM", "truecolor")
+    assert main(["--demo", "--once", "--width", "100"]) == 0
+    assert "\x1b[38;2;" in capsys.readouterr().out  # colors are on without the flag
+    assert main(["--demo", "--once", "--no-color", "--width", "100"]) == 0
+    out = capsys.readouterr().out
+    assert "System" in out
+    assert "\x1b[38;" not in out

@@ -93,6 +93,7 @@ most other terminals support clicks). The layout is two columns, and one column 
 | `--width N` | with `--once`, the snapshot width |
 | `status` | print a one-line summary and exit |
 | `--compact` | small live strip instead of the full dashboard |
+| `--no-color` | no colors, only bold and dim (`NO_COLOR=1` does the same) |
 
 ## Background modes
 

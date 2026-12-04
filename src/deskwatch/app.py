@@ -51,6 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--panels", metavar="ID,ID", help="show only these panels, in this order")
     p.add_argument("--once", action="store_true", help="print one snapshot and exit (no live mode)")
     p.add_argument("--width", type=int, default=100, help="with --once: snapshot width in columns")
+    p.add_argument("--no-color", action="store_true", help="no colors, only bold and dim (the NO_COLOR environment variable does the same)")
     p.add_argument("--version", action="version", version=f"deskwatch {__version__}")
     return p
 
@@ -89,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
         available = {pid: DEMO_PANELS.get(pid, cls) for pid, cls in available.items()}
     workers = {pid: PanelWorker(available[pid]()) for pid in wanted}
     state = DashState(order=wanted, mouse=mouse_supported())
-    console = Console()
+    console = Console(no_color=True) if args.no_color else Console()
 
     if args.command == "status":
         compact.warm_up(workers)
