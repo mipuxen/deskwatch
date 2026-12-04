@@ -22,8 +22,9 @@ import locale
 import os
 import re
 import string
+from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Iterable, Mapping, Optional
+from typing import Optional
 
 BUNDLED_DIR = Path(__file__).parent / "locales"
 BASE_LANG = "en"

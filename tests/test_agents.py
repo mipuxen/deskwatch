@@ -77,7 +77,7 @@ def test_codex_tokens_and_limits():
         },
     }
     assert codex_event(obj)[1] == 1050
-    labels = [(l.label, l.used_percent) for l in codex_limits(obj, time.time())]
+    labels = [(lim.label, lim.used_percent) for lim in codex_limits(obj, time.time())]
     assert labels == [("5h", 42.0), ("7d", 7.0)]
 
 

@@ -275,9 +275,7 @@ class GitPanel(Panel):
 
 def _row(r: RepoInfo, name_w: int, branch_w: int, width: int, now: float) -> Text:
     row = Text()
-    if r.error:
-        row.append("● ", style=theme.BAD)
-    elif r.conflicts:
+    if r.error or r.conflicts:
         row.append("● ", style=theme.BAD)
     elif r.dirty:
         row.append("● ", style=theme.WARN)

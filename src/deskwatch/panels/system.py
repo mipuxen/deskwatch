@@ -12,13 +12,13 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from rich.cells import cell_len, set_cell_size
+from rich.cells import cell_len
 from rich.console import Group, RenderableType
 from rich.text import Text
 
 from deskwatch import theme
-from deskwatch.i18n import t
 from deskwatch.charts import sparkline
+from deskwatch.i18n import t
 from deskwatch.panel import Panel
 
 try:  # optional dependency
