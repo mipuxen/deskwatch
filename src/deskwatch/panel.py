@@ -12,9 +12,10 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
 
-from deskwatch.i18n import t
 from rich.console import RenderableType
 from rich.text import Text
+
+from deskwatch.i18n import t
 
 
 class Panel(ABC):
@@ -58,7 +59,7 @@ class Panel(ABC):
         """
         return ""
 
-    def status(self, data: Any) -> "str | Text":
+    def status(self, data: Any) -> str | Text:
         """Short text for the compact modes (`deskwatch status` and `--compact`).
 
         Defaults to the collapsed summary; override it when the compact
@@ -66,7 +67,7 @@ class Panel(ABC):
         """
         return self.summary(data)
 
-    def brief(self, data: Any) -> "str | Text":
+    def brief(self, data: Any) -> str | Text:
         """Even shorter than `status`, for the summary row at the top of the dashboard.
 
         Defaults to `status`; override it when `status` can get long.

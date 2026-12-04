@@ -1,0 +1,39 @@
+name: Bug report
+description: Something looks wrong or does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. For a security problem please do not open an issue, read SECURITY.md instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead. A screenshot of the terminal helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce it
+      description: The command you ran, for example `deskwatch --panels git`. Does `deskwatch --demo` show the same problem?
+  - type: input
+    id: version
+    attributes:
+      label: deskwatch version
+      description: Output of `deskwatch --version`
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and terminal
+      description: For example "macOS 14, Terminal.app" or "Ubuntu 24.04, kitty"
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      description: Output of `python3 --version`

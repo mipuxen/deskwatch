@@ -6,6 +6,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/mipuxen/deskwatch/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/mipuxen/deskwatch/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-3776ab">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Read-only" src="https://img.shields.io/badge/mode-read--only-5fd787">
@@ -92,6 +93,23 @@ most other terminals support clicks). The layout is two columns, and one column 
 | `--width N` | with `--once`, the snapshot width |
 | `status` | print a one-line summary and exit |
 | `--compact` | small live strip instead of the full dashboard |
+| `--no-color` | no colors, only bold and dim (`NO_COLOR=1` does the same) |
+
+## Configuration
+
+deskwatch needs no config file. Everything below is optional.
+
+| Setting | What it does |
+|---|---|
+| `--lang CODE` or `DESKWATCH_LANG` | interface language (default: from `LC_ALL`, `LC_MESSAGES` or `LANG`) |
+| `--git-path DIR` (repeatable) or `DESKWATCH_REPOS` | folders the git panel searches (separate several with `:` in the variable) |
+| `~/.config/deskwatch/repos` | the same list, one folder per line; `XDG_CONFIG_HOME` moves it |
+| `~/.config/deskwatch/lang/xx.json` | a language pack for this machine only |
+| `CLAUDE_CONFIG_DIR`, `CODEX_HOME` | where the agents panel looks for Claude Code and Codex CLI logs |
+| `--panels id,id` | show only these panels, in this order |
+
+The order of the git settings is: `--git-path` or `DESKWATCH_REPOS`, then the config file, then the current folder
+and the common code folders.
 
 ## Background modes
 

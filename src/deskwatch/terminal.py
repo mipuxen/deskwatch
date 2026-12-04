@@ -62,7 +62,7 @@ def parse(data: str) -> list[Event]:
     return events
 
 
-def mouse_supported(env: "dict[str, str] | None" = None) -> bool:
+def mouse_supported(env: dict[str, str] | None = None) -> bool:
     """False for terminals known to ignore mouse reporting.
 
     macOS Terminal.app does not send clicks to programs, so the click icons
@@ -83,7 +83,7 @@ class Terminal:
     def supported() -> bool:
         return termios is not None and sys.stdin.isatty() and sys.stdout.isatty()
 
-    def __enter__(self) -> "Terminal":
+    def __enter__(self) -> Terminal:
         self._saved = termios.tcgetattr(self._fd)
         tty.setcbreak(self._fd)
         if mouse_supported():

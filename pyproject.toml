@@ -12,8 +12,17 @@ requires-python = ">=3.9"
 authors = [{ name = "Khoshimov Shukhratbek" }]
 keywords = ["terminal", "dashboard", "rich", "tui", "monitoring"]
 classifiers = [
+    "Development Status :: 4 - Beta",
     "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: System :: Monitoring",
 ]
 dependencies = [
@@ -25,11 +34,13 @@ dependencies = [
 [project.optional-dependencies]
 # psutil gives full system stats on macOS and Windows. Optional.
 full = ["psutil>=5.9"]
-dev = ["pytest>=7.0"]
+dev = ["pytest>=7.0", "ruff>=0.6"]
 
 [project.urls]
 Homepage = "https://github.com/mipuxen/deskwatch"
 Issues = "https://github.com/mipuxen/deskwatch/issues"
+Source = "https://github.com/mipuxen/deskwatch"
+Changelog = "https://github.com/mipuxen/deskwatch/blob/main/CHANGELOG.md"
 
 [project.scripts]
 deskwatch = "deskwatch.app:main"
@@ -40,3 +51,20 @@ packages = ["src/deskwatch"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py39"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+ignore = [
+    "UP007",  # keep Optional[...] style where Python 3.9 needs it at runtime
+    "UP045",
+    "SIM108",
+    "SIM105",  # a plain try/except/pass is clearer here than contextlib.suppress
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E501"]  # sample data (for example /proc lines) is long

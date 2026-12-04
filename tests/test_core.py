@@ -184,7 +184,10 @@ def test_system_panel_shows_per_core_bars_when_the_room_it_asked_for_is_given():
                        load=(1.0, 1.0, 1.0), uptime=3600, cores=[10.0 * i for i in range(10)])
     console = Console(width=120, file=io.StringIO())
     panel = SystemPanel()
-    lines = lambda h: console.render_lines(panel.render(data, 112, h), console.options.update_width(112), pad=False)
+
+    def lines(h):
+        return console.render_lines(panel.render(data, 112, h), console.options.update_width(112), pad=False)
+
     natural = len(lines(200))
     assert natural >= 8  # bars, not one strip
     # given exactly the natural height, it draws the same thing: no fallback to the strip

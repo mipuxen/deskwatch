@@ -1,5 +1,6 @@
 """Tests for the git repos panel (real git, temporary folders)."""
 
+import io
 import shutil
 import subprocess
 from pathlib import Path
@@ -71,10 +72,18 @@ def test_read_repo_clean_then_dirty(tmp_path):
 def test_reading_a_repo_does_not_change_it(tmp_path):
     repo = make_repo(tmp_path / "proj")
     (repo / "a.txt").write_text("two")
-    before = sorted((p.name, p.stat().st_mtime_ns) for p in (repo / ".git").iterdir())
+
+    def snapshot():
+        # Files only: some systems touch the modified time of a folder (such as .git/objects) on a plain read.
+        return sorted(
+            (str(p.relative_to(repo)), p.stat().st_size, p.stat().st_mtime_ns)
+            for p in (repo / ".git").rglob("*")
+            if p.is_file()
+        )
+
+    before = snapshot()
     read_repo(repo)
-    after = sorted((p.name, p.stat().st_mtime_ns) for p in (repo / ".git").iterdir())
-    assert before == after  # not even the index is rewritten
+    assert snapshot() == before  # no new files, and not even the index is rewritten
 
 
 @needs_git
@@ -107,7 +116,7 @@ def test_panel_collects_and_renders(tmp_path, monkeypatch):
     data = panel.collect()
     assert [r.name for r in data.repos] == ["proj"]
     from rich.console import Console
-    console = Console(width=80, record=True, file=open("/dev/null", "w"))
+    console = Console(width=80, record=True, file=io.StringIO())
     console.print(panel.render(data, 70, 10))
     out = console.export_text()
     assert "proj" in out and "main" in out and "first commit" in out
@@ -123,7 +132,7 @@ def test_panel_handles_no_repos_and_hostile_names(tmp_path):
     assert "no git" in str(panel.render(data, 60, 5))
     evil = RepoInfo("na\x1b[31mme", "/x", branch="b\x1br", subject="s\x1b]0;x\x07")
     from deskwatch.panels.git import GitData
-    c = Console(width=80, record=True, file=open("/dev/null", "w"))
+    c = Console(width=80, record=True, file=io.StringIO())
     c.print(panel.render(GitData([evil], "~"), 78, 6))
     assert "\x1b" not in c.export_text()
 

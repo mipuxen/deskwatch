@@ -15,8 +15,7 @@ import time
 from rich.console import Console
 from rich.live import Live
 
-from deskwatch import __version__
-from deskwatch import compact, i18n
+from deskwatch import __version__, compact, i18n
 from deskwatch.layout import DashState, compose, hit_test
 from deskwatch.panel import PanelWorker
 from deskwatch.registry import discover
@@ -36,13 +35,23 @@ def build_parser() -> argparse.ArgumentParser:
         help="`status` prints a one-line summary and exits (for tmux or a shell prompt)",
     )
     p.add_argument("--compact", action="store_true", help="small live strip instead of the full dashboard (Ctrl+C quits)")
-    p.add_argument("--lang", metavar="CODE", help="interface language (en, uz, ru, ko, or a pack you added); default: from the system locale")
-    p.add_argument("--git-path", metavar="DIR", action="append", help="folder with git repos for the git panel (repeat it for more); replaces the default search")
+    p.add_argument(
+        "--lang",
+        metavar="CODE",
+        help="interface language (en, uz, ru, ko, or a pack you added); default: from the system locale",
+    )
+    p.add_argument(
+        "--git-path",
+        metavar="DIR",
+        action="append",
+        help="folder with git repos for the git panel (repeat it for more); replaces the default search",
+    )
     p.add_argument("--demo", action="store_true", help="show made-up data instead of reading this machine")
     p.add_argument("--list", action="store_true", help="list available panels and exit")
     p.add_argument("--panels", metavar="ID,ID", help="show only these panels, in this order")
     p.add_argument("--once", action="store_true", help="print one snapshot and exit (no live mode)")
     p.add_argument("--width", type=int, default=100, help="with --once: snapshot width in columns")
+    p.add_argument("--no-color", action="store_true", help="no colors, only bold and dim (NO_COLOR does the same)")
     p.add_argument("--version", action="version", version=f"deskwatch {__version__}")
     return p
 
@@ -81,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
         available = {pid: DEMO_PANELS.get(pid, cls) for pid, cls in available.items()}
     workers = {pid: PanelWorker(available[pid]()) for pid in wanted}
     state = DashState(order=wanted, mouse=mouse_supported())
-    console = Console()
+    console = Console(no_color=True) if args.no_color else Console()
 
     if args.command == "status":
         compact.warm_up(workers)
