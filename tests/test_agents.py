@@ -1,0 +1,89 @@
+"""Tests for the agent log readers."""
+
+import json
+import time
+from pathlib import Path
+
+from deskwatch.panels._agent_sources import SOURCES, Source, UsageReader, claude_event, codex_event, codex_limits
+from deskwatch.panels.agents import AgentsPanel, short
+
+
+def write(path: Path, lines: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(json.dumps(x) for x in lines) + "\n")
+
+
+def iso(offset: float = 0) -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() - offset))
+
+
+def claude_line(i: int, out: int, offset: float = 0) -> dict:
+    return {
+        "type": "assistant",
+        "requestId": f"r{i}",
+        "timestamp": iso(offset),
+        "message": {"id": f"m{i}", "usage": {"input_tokens": 10, "output_tokens": out, "cache_creation_input_tokens": 90, "cache_read_input_tokens": 5000}},
+    }
+
+
+def reader_for(root: Path) -> UsageReader:
+    claude = next(s for s in SOURCES if s.id == "claude")
+    return UsageReader([Source(claude.id, claude.name, lambda: [root], ".jsonl", event=claude_event)])
+
+
+def test_claude_usage_windows_and_cache_reads(tmp_path):
+    f = tmp_path / "proj" / "s.jsonl"
+    write(f, [claude_line(1, 100), claude_line(2, 200, offset=10 * 3600), claude_line(3, 300, offset=3 * 86400)])
+    (a,) = reader_for(tmp_path).read()
+    assert a.detected
+    assert a.tokens_5h == 200  # 10 + 100 + 90, cache reads are not counted
+    assert a.tokens_24h == 200 + 300
+    assert a.tokens_7d == 200 + 300 + 400
+
+
+def test_incremental_read_and_dedupe(tmp_path):
+    f = tmp_path / "s.jsonl"
+    write(f, [claude_line(1, 100)])
+    r = reader_for(tmp_path)
+    assert r.read()[0].tokens_5h == 200
+    with f.open("a") as fh:
+        fh.write(json.dumps(claude_line(1, 100)) + "\n")  # same message again
+        fh.write(json.dumps(claude_line(2, 100)) + "\n")
+        fh.write('{"partial": ')  # unfinished line must wait for its newline
+    assert r.read()[0].tokens_5h == 400
+
+
+def test_bad_lines_are_ignored(tmp_path):
+    (tmp_path / "s.jsonl").write_text("not json\n[1,2]\n" + json.dumps(claude_line(1, 5)) + "\n")
+    assert reader_for(tmp_path).read()[0].tokens_5h == 105
+
+
+def test_missing_agent_is_not_detected(tmp_path):
+    (a,) = reader_for(tmp_path / "nope").read()
+    assert not a.detected and a.tokens_7d == 0
+
+
+def test_codex_tokens_and_limits():
+    obj = {
+        "timestamp": iso(),
+        "type": "event_msg",
+        "payload": {
+            "type": "token_count",
+            "info": {"last_token_usage": {"input_tokens": 1000, "output_tokens": 50}},
+            "rate_limits": {
+                "primary": {"used_percent": 42.0, "window_minutes": 300, "resets_in_seconds": 600},
+                "secondary": {"used_percent": 7, "window_minutes": 10080, "resets_in_seconds": 86400},
+            },
+        },
+    }
+    assert codex_event(obj)[1] == 1050
+    labels = [(l.label, l.used_percent) for l in codex_limits(obj, time.time())]
+    assert labels == [("5h", 42.0), ("7d", 7.0)]
+
+
+def test_panel_renders_without_data():
+    p = AgentsPanel()
+    data = p.collect()
+    assert p.render(data, 80, 12) is not None
+    assert isinstance(p.summary(data), str)
+    assert short(950) == "950" and short(12300) == "12.3k" and short(4_500_000) == "4.5M"
