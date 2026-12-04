@@ -6,6 +6,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/mipuxen/deskwatch/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/mipuxen/deskwatch/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-3776ab">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Read-only" src="https://img.shields.io/badge/mode-read--only-5fd787">
