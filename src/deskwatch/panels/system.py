@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from rich.cells import set_cell_size
+from rich.cells import cell_len, set_cell_size
 from rich.console import Group, RenderableType
 from rich.text import Text
 
@@ -209,8 +209,8 @@ def _core_rows(cores: list[float], width: int, max_rows: int) -> list[Text]:
     cols = max(1, min(len(cores), width // cell))
     per_col = -(-len(cores) // cols)  # ceil
     if per_col > max_rows:  # too many cores for the space: fall back to one strip
-        line = Text("cores ", style=theme.MUTED)
-        line.append_text(sparkline(cores, max(1, min(len(cores), width - 8))))
+        line = Text(t("system.cores") + " ", style=theme.MUTED)
+        line.append_text(sparkline(cores, max(1, min(len(cores), width - cell_len(line.plain) - 1))))
         return [line]
     bar_w = max(6, cell - 14)
     rows = []

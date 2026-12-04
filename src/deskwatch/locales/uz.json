@@ -28,7 +28,7 @@
   "agents.summary": "{count} ta topildi",
   "agents.summary_active": ", faol: {names}",
   "agents.status_idle": "24 soatda faollik yo'q",
-  "agents.status_label": "AI 24h",
+  "agents.status_label": "AI",
   "panel.git.title": "Git repolar",
   "git.none": "{where} ichida git repo topilmadi",
   "git.none_short": "repo yo'q",
@@ -56,5 +56,8 @@
   "servers.status_label": "PORTLAR",
   "servers.footer": "Faqat o'qiydi, faqat mahalliy. tarmoqqa ochiq = boshqa kompyuterlardan ulanish mumkin.",
   "servers.footer_hidden": "tarmoqqa ochiq = boshqa kompyuterlardan ulanish mumkin. Boshqa foydalanuvchilar jarayonlari yashirin.",
-  "agents.active": "{count} faol"
+  "agents.active": "{count} faol",
+  "agents.brief_total": "{value}/24s",
+  "agents.per_24h": "{value}/24s",
+  "system.cores": "yadrolar"
 }

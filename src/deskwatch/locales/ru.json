@@ -28,7 +28,7 @@
   "agents.summary": "найдено: {count}",
   "agents.summary_active": ", активны: {names}",
   "agents.status_idle": "нет активности за 24 ч",
-  "agents.status_label": "ИИ 24ч",
+  "agents.status_label": "ИИ",
   "panel.git.title": "Git-репозитории",
   "git.none": "git-репозитории не найдены в {where}",
   "git.none_short": "нет репозиториев",
@@ -56,5 +56,8 @@
   "servers.status_label": "ПОРТЫ",
   "servers.footer": "Только чтение, только локально. из сети = доступно с других компьютеров.",
   "servers.footer_hidden": "из сети = доступно с других компьютеров. Процессы других пользователей скрыты.",
-  "agents.active": "активно: {count}"
+  "agents.active": "активно: {count}",
+  "agents.brief_total": "{value}/24ч",
+  "agents.per_24h": "{value}/24ч",
+  "system.cores": "ядра"
 }

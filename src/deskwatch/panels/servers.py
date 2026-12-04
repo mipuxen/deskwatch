@@ -17,6 +17,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from rich.cells import cell_len, set_cell_size
 from rich.console import Group, RenderableType
 from rich.text import Text
 
@@ -218,13 +219,16 @@ class ServersPanel(Panel):
             return Text(t("servers.none"), style=theme.MUTED)
         room = max(1, height - 2)
         shown = data.listeners if len(data.listeners) <= room else data.listeners[: room - 1]
+        # The label column is as wide as the longest translated label, plus a gap.
+        labels = (t("servers.exposed_label"), t("servers.local_label"))
+        label_w = max(cell_len(x) for x in labels) + 2
         rows = []
         for item in shown:
             row = Text()
             row.append("● ", style=theme.WARN if item.exposed else theme.GOOD)
             row.append(f"{item.port:>5}  ", style=theme.TEXT)
             label = t("servers.exposed_label") if item.exposed else t("servers.local_label")
-            row.append(f"{label:<10}", style=theme.WARN if item.exposed else theme.MUTED)
+            row.append(set_cell_size(label, label_w), style=theme.WARN if item.exposed else theme.MUTED)
             row.append(sanitize(item.process) or t("servers.unknown_owner"), style=theme.ACCENT if item.process else theme.MUTED)
             rows.append(row)
         if len(shown) < len(data.listeners):
