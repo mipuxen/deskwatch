@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -54,7 +55,11 @@ def parse_ts(value: object) -> float | None:
             v = float(value)
             return v / 1000 if v > 1e11 else v
         if isinstance(value, str):
-            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            text = value.replace("Z", "+00:00")
+            # Python 3.9 only accepts 3 or 6 fraction digits; keep 6 at most.
+            text = re.sub(r"(\.\d{6})\d+", r"\1", text)
+            text = re.sub(r"\.(\d{1,5})(?=[+-]|$)", lambda m: "." + m.group(1).ljust(6, "0"), text)
+            dt = datetime.fromisoformat(text)
             if dt.tzinfo is None:
                 dt = dt.replace(tzinfo=timezone.utc)
             return dt.timestamp()

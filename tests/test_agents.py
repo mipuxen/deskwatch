@@ -97,3 +97,13 @@ def test_idle_agent_reports_what_it_scanned(tmp_path):
     os.utime(tmp_path / "old.jsonl", (old, old))
     (a,) = reader_for(tmp_path).read()
     assert a.detected and a.files == 0 and a.tokens_7d == 0 and a.where
+
+
+def test_timestamp_forms():
+    from deskwatch.panels._agent_sources import parse_ts
+
+    base = parse_ts("2026-01-02T03:04:05Z")
+    assert parse_ts("2026-01-02T03:04:05.5Z") == base + 0.5
+    assert parse_ts("2026-01-02T03:04:05.123456789Z") is not None
+    assert parse_ts("2026-01-02T03:04:05.123+00:00") is not None
+    assert parse_ts("garbage") is None
