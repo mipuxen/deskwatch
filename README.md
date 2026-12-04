@@ -129,7 +129,22 @@ It reads the logs that the agents already keep on your machine: `~/.claude/proje
 
 It finds git repositories in the folder you start deskwatch from and in common code folders in your home (`code`, `projects`, `dev`,
 `src`, `Developer`, `work`, `repos`, `git`, `workspace`), one or two levels deep, and shows each one's branch, number of changed and
-new files, commits ahead and behind, and last commit. To look somewhere else, set `DESKWATCH_REPOS=/path/one:/path/two`.
+new files, commits ahead and behind, and last commit.
+
+**Choose the folders yourself** if your repos live somewhere else. Any one of these works, the first that is set wins:
+
+```bash
+deskwatch --git-path ~/projects --git-path ~/work    # for this run only
+export DESKWATCH_REPOS=~/projects:~/work             # in your shell profile
+```
+
+or put one folder per line in `~/.config/deskwatch/repos` (lines starting with `#` are comments). Each folder can be a repo itself or a
+folder that holds repos.
+
+deskwatch never opens the folders that macOS protects with a privacy prompt (`Documents`, `Desktop`, `Downloads`, `Library`, `Pictures`,
+`Movies`, `Music`, iCloud, `Dropbox` and `OneDrive`) while it searches, so it cannot cause a "would like to access files" prompt. If a repo lives in one of them, name that
+folder with `--git-path` and macOS will ask you once, because you chose it. Each refresh reads repos for at most 3 seconds, and the rest
+are read on the next refresh, so one slow repo cannot hold up the panel.
 
 It only runs `git status` and `git log`. It never fetches, pulls or commits, so ahead and behind are counted against the last fetch you
 did yourself. Git runs with optional locks off, so not even the index is rewritten, and with the repository's own fsmonitor and hooks

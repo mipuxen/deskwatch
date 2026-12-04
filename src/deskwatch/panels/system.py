@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from rich.cells import set_cell_size
+from rich.cells import cell_len, set_cell_size
 from rich.console import Group, RenderableType
 from rich.text import Text
 
@@ -193,10 +193,10 @@ class SystemPanel(Panel):
             info.append(t("system.up") + " " + _duration(data.uptime))
         if info:
             rows.append(Text("  ".join(info), style=theme.MUTED))
-        spare = height - len(rows) - 1
-        if data.cores and spare >= 3:
+        spare = height - len(rows)
+        if data.cores and spare >= 2:
             core_rows = _core_rows(data.cores, width, max_rows=8)
-            if len(core_rows) + 1 > spare:  # not enough room: one strip instead
+            if len(core_rows) + 1 > spare:  # not enough room (a blank row comes first): one strip instead
                 core_rows = _core_rows(data.cores, width, max_rows=0)
             rows.append(Text(""))
             rows.extend(core_rows)
@@ -209,8 +209,8 @@ def _core_rows(cores: list[float], width: int, max_rows: int) -> list[Text]:
     cols = max(1, min(len(cores), width // cell))
     per_col = -(-len(cores) // cols)  # ceil
     if per_col > max_rows:  # too many cores for the space: fall back to one strip
-        line = Text("cores ", style=theme.MUTED)
-        line.append_text(sparkline(cores, max(1, min(len(cores), width - 8))))
+        line = Text(t("system.cores") + " ", style=theme.MUTED)
+        line.append_text(sparkline(cores, max(1, min(len(cores), width - cell_len(line.plain) - 1))))
         return [line]
     bar_w = max(6, cell - 14)
     rows = []

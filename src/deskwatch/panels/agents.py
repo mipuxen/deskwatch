@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import time
 
+from rich.cells import cell_len
 from rich.console import Group, RenderableType
 from rich.text import Text
 
@@ -64,7 +65,7 @@ class AgentsPanel(Panel):
             active = a.last_event and now - a.last_event < ACTIVE_WITHIN
             out.append("● " if active else "○ ", style=theme.GOOD if active else theme.MUTED)
             out.append(f"{sanitize(a.name)} ", style=theme.TEXT)
-            out.append(short(a.tokens_24h), style=theme.MUTED)
+            out.append(t("agents.per_24h", value=short(a.tokens_24h)), style=theme.MUTED)
             for lim in a.limits:
                 out.append(f" {lim.label} {lim.used_percent:.0f}%", style=theme.usage_color(lim.used_percent))
             shown += 1
@@ -80,7 +81,7 @@ class AgentsPanel(Panel):
         if not total:
             out.append(t("agents.status_idle"), style=theme.MUTED)
             return out
-        out.append(short(total), style=theme.TEXT)
+        out.append(t("agents.brief_total", value=short(total)), style=theme.TEXT)
         if active:
             out.append("  ● ", style=theme.GOOD)
             out.append(t("agents.active", count=active), style=theme.MUTED)
@@ -123,14 +124,16 @@ class AgentsPanel(Panel):
 
 def _limit_row(label: str, pct: float, resets_at: float | None, now: float, width: int) -> Text:
     pct = max(0.0, min(100.0, pct))
-    bar_w = max(8, min(24, width - 30))
+    reset = "  " + t("agents.resets_in", time=until(resets_at, now)) if resets_at else ""
+    # 4 indent + 6 label + " 100%" = 15 columns; the bar takes what the translated reset text leaves.
+    bar_w = max(6, min(24, width - 15 - cell_len(reset)))
     filled = round(bar_w * pct / 100)
     row = Text(f"    {label:<6}")
     row.append("█" * filled, style=theme.usage_color(pct))
     row.append("░" * (bar_w - filled), style=theme.FAINT)
     row.append(f" {pct:.0f}%")
-    if resets_at:
-        row.append("  " + t("agents.resets_in", time=until(resets_at, now)), style=theme.MUTED)
+    if reset:
+        row.append(reset, style=theme.MUTED)
     return row
 
 

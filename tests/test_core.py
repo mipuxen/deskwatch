@@ -174,3 +174,19 @@ def test_summary_row_on_tall_screens_only_and_panels_stay_compact():
     frame_rows = [i for i, line in enumerate(tall.splitlines()) if "╭" in line]
     assert frame_rows == [2] and all(h.y >= 2 for h in hits if h.action == "collapse")
     assert sum("│" in line for line in tall.splitlines()) < 20
+
+
+def test_system_panel_shows_per_core_bars_when_the_room_it_asked_for_is_given():
+    from deskwatch.panels.system import SystemPanel, SystemStats
+
+    gib = 2**30
+    data = SystemStats(cpu_percent=30.0, mem_total=16 * gib, mem_used=8 * gib, disk_total=gib, disk_used=1,
+                       load=(1.0, 1.0, 1.0), uptime=3600, cores=[10.0 * i for i in range(10)])
+    console = Console(width=120, file=io.StringIO())
+    panel = SystemPanel()
+    lines = lambda h: console.render_lines(panel.render(data, 112, h), console.options.update_width(112), pad=False)
+    natural = len(lines(200))
+    assert natural >= 8  # bars, not one strip
+    # given exactly the natural height, it draws the same thing: no fallback to the strip
+    assert len(lines(natural)) == natural
+    assert not any("cores" in "".join(s.text for s in line) for line in lines(natural))
