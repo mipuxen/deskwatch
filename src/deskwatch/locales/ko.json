@@ -28,7 +28,7 @@
   "agents.summary": "{count}개 발견",
   "agents.summary_active": ", 활성: {names}",
   "agents.status_idle": "24시간 동안 활동 없음",
-  "agents.status_label": "AI 24h",
+  "agents.status_label": "AI",
   "panel.git.title": "Git 저장소",
   "git.none": "{where}에서 git 저장소를 찾지 못했습니다",
   "git.none_short": "저장소 없음",
@@ -56,5 +56,8 @@
   "servers.status_label": "포트",
   "servers.footer": "읽기 전용, 로컬 전용. 외부 노출 = 다른 컴퓨터에서 접속 가능.",
   "servers.footer_hidden": "외부 노출 = 다른 컴퓨터에서 접속 가능. 다른 사용자의 프로세스는 숨겨집니다.",
-  "agents.active": "{count}개 활성"
+  "agents.active": "{count}개 활성",
+  "agents.brief_total": "{value}/24시간",
+  "agents.per_24h": "{value}/24시간",
+  "system.cores": "코어"
 }

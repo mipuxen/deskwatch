@@ -29,6 +29,17 @@ COMMON_ROOTS = ("code", "projects", "dev", "src", "Developer", "work", "repos", 
 MAX_REPOS = 20
 SCAN_EVERY = 60.0  # seconds between looks for new repos
 GIT_TIMEOUT = 4.0
+READ_BUDGET = 3.0  # seconds one refresh may spend reading repos; the rest waits for the next refresh
+
+# Folders that macOS (and some other systems) guard with a privacy prompt, plus
+# folders that never hold code. They are never opened while looking for repos,
+# so deskwatch cannot be the reason a "would like to access your files" prompt
+# appears. Name one of them yourself with --git-path if a repo really lives there.
+SKIP_NAMES = frozenset({
+    "Documents", "Desktop", "Downloads", "Library", "Pictures", "Movies", "Music", "Public",
+    "Applications", "Mobile Documents", "OneDrive", "Dropbox", "node_modules", "venv", ".venv",
+})
+CONFIG_MAX_LINES = 50
 
 
 @dataclass
@@ -68,7 +79,8 @@ def find_repos(roots: list[Path]) -> list[Path]:
 
     def children(p: Path) -> list[Path]:
         try:
-            return sorted(c for c in p.iterdir() if c.is_dir() and not c.is_symlink() and not c.name.startswith("."))
+            names = sorted(c for c in p.iterdir() if c.name not in SKIP_NAMES and not c.name.startswith("."))
+            return [c for c in names if not c.is_symlink() and c.is_dir()]
         except OSError:
             return []
 
@@ -94,14 +106,41 @@ def find_repos(roots: list[Path]) -> list[Path]:
     return found
 
 
+def config_file(env: dict[str, str] | None = None) -> Path:
+    env = os.environ if env is None else env
+    base = env.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / "deskwatch" / "repos"
+
+
+def _paths_from(text: str) -> list[Path]:
+    """Folders from a plain text list: one per line, `#` starts a comment."""
+    out = []
+    for line in text.splitlines()[:CONFIG_MAX_LINES]:
+        line = line.split("#", 1)[0].strip()
+        if line:
+            out.append(Path(line).expanduser())
+    return out
+
+
 def default_roots(env: dict[str, str] | None = None) -> list[Path]:
+    """Where to look for repos, most specific choice first:
+
+    1. `DESKWATCH_REPOS` (what `--git-path` sets), folders separated like PATH
+    2. the file ~/.config/deskwatch/repos, one folder per line
+    3. the current folder and the common code folders in the home folder
+    """
     env = os.environ if env is None else env
     custom = env.get("DESKWATCH_REPOS")
     if custom:
         return [Path(p).expanduser() for p in custom.split(os.pathsep) if p.strip()]
+    try:
+        listed = _paths_from(config_file(env).read_text(encoding="utf-8", errors="replace")[:8192])
+    except OSError:
+        listed = []
+    if listed:
+        return listed
     home = Path.home()
-    roots = [Path.cwd()] + [home / name for name in COMMON_ROOTS]
-    return roots
+    return [Path.cwd()] + [home / name for name in COMMON_ROOTS]
 
 
 def _git(path: Path, *args: str) -> str:
@@ -172,6 +211,7 @@ class GitPanel(Panel):
         self._roots = default_roots()
         self._paths: list[Path] = []
         self._scanned = 0.0
+        self._seen: dict[Path, tuple[float, RepoInfo]] = {}  # path -> (when read, result)
 
     def collect(self) -> GitData:
         where = ", ".join(sanitize(str(r)) for r in self._roots[:3])
@@ -181,7 +221,15 @@ class GitPanel(Panel):
         if now - self._scanned > SCAN_EVERY or not self._paths:
             self._paths = find_repos(self._roots)
             self._scanned = now
-        repos = [read_repo(p) for p in self._paths]
+        # Read the repos that have waited longest first and stop when the budget is
+        # used up, so one slow repo never keeps the whole panel on "loading".
+        deadline = time.monotonic() + READ_BUDGET
+        for path in sorted(self._paths, key=lambda p: self._seen.get(p, (0.0, None))[0]):
+            if time.monotonic() > deadline:
+                break
+            self._seen[path] = (time.monotonic(), read_repo(path))
+        self._seen = {p: v for p, v in self._seen.items() if p in self._paths}
+        repos = [info for _, info in self._seen.values()]
         repos.sort(key=lambda r: r.last_commit or 0, reverse=True)
         return GitData(repos, where)
 

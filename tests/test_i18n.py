@@ -128,3 +128,24 @@ def test_cli_language_flag():
     assert out.returncode == 0 and "시스템" in out.stdout
     bad = subprocess.run([sys.executable, "-m", "deskwatch", "--lang", "../etc"], capture_output=True, text=True, timeout=30)
     assert bad.returncode == 2 and "unknown language" in bad.stderr
+
+
+@pytest.mark.parametrize("code", ["en", "uz", "ru", "ko"])
+def test_columns_never_run_into_each_other_in_any_language(code):
+    i18n.setup(code)
+    workers = {pid: PanelWorker(cls()) for pid, cls in sorted(DEMO_PANELS.items(), key=lambda kv: kv[1].rank)}
+    for w in workers.values():
+        w.collect_once()
+    labels = [i18n.t("servers.exposed_label"), i18n.t("servers.local_label")]
+    for width, height in ((160, 40), (120, 30), (80, 24), (60, 20)):
+        console = Console(width=width, height=height, file=io.StringIO())
+        screen, _ = compose(DashState(order=list(workers)), workers, console, width, height)
+        text = ["".join(seg.text for seg in line) for line in screen.lines]
+        for line in text:
+            for label in labels:
+                at = line.find(label)
+                # a port label is followed by a gap and then the process name
+                if at != -1 and line[at - 7 : at].strip().isdigit():
+                    assert line[at + len(label) : at + len(label) + 2] == "  ", (code, width, line)
+        head = text[0] if height >= 14 else ""
+        assert head.count("24") <= 1, (code, head)  # "24h" is said once, not twice
