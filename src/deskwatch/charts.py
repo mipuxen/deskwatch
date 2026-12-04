@@ -103,7 +103,7 @@ def area_chart(
             fill = int(max(0, min(8, round(total - floor))))
             style = color or theme.usage_color(100 * v / vmax)
             if soft_body and fill == 8:
-                style = blend(style, theme.FAINT, 0.6)
+                style = blend(style, theme.FAINT, 0.72)
             row.append(BLOCKS[fill] if fill else " ", style=style)
         rows.append(row)
     return rows

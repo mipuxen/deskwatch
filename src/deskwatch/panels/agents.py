@@ -135,12 +135,10 @@ class AgentsPanel(Panel):
 
 def _bar_chart(title: str, values: list[int], width: int, rows: int, ends: tuple[str, str]) -> list[Text]:
     """A titled column chart with start and end labels, stretched to fit the width."""
-    inner = width - 4
-    stretch = max(1, inner // len(values))
-    chart_w = len(values) * stretch
+    chart_w = max(len(values), width - 4)
     peak = max(values) or 1
     out = [Text(f"    {title} ({t('agents.peak', value=short(peak))})", style=theme.MUTED)]
-    for line in area_chart(values, chart_w, rows, vmax=peak, color=theme.ACCENT, stretch=stretch):
+    for line in area_chart(values, chart_w, rows, vmax=peak, color=theme.ACCENT, smooth=True, soft_body=True):
         row = Text("    ")
         row.append_text(line)
         out.append(row)
