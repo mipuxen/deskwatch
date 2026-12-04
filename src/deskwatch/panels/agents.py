@@ -76,7 +76,7 @@ class AgentsPanel(Panel):
         charted: list[tuple[int, AgentUsage]] = []  # (row index to insert after, agent)
         for a in data:
             if not a.detected:
-                rows.append(Text(f"○ {sanitize(a.name)}  not detected", style=theme.MUTED))
+                rows.append(Text(f"○ {sanitize(a.name)}  not detected ({a.where})", style=theme.MUTED))
                 continue
             active = a.last_event and now - a.last_event < ACTIVE_WITHIN
             head = Text()
@@ -104,8 +104,8 @@ class AgentsPanel(Panel):
 
         # Give every chart an equal share of the height that is left over.
         if charted:
-            spare = height - len(rows) - 1
-            each = (spare - 2 * len(charted)) // len(charted)
+            spare = height - len(rows) - 3  # keep room for the footer
+            each = (spare - 4 * len(charted)) // (2 * len(charted))
             if each >= 2:
                 each = min(each, 12)
                 out: list[Text] = []
@@ -113,21 +113,29 @@ class AgentsPanel(Panel):
                 for i, r in enumerate(rows):
                     out.append(r)
                     if i + 1 in at:
-                        out.extend(_hour_chart(at[i + 1], width, each))
+                        a = at[i + 1]
+                        out.extend(_bar_chart("tokens per hour, last 24h", a.hourly, width, each, ("24h ago", "now")))
+                        out.extend(_bar_chart("tokens per day, last 7 days", a.daily, width, each, ("7d ago", "today")))
                 rows = out
+        if height - len(rows) >= 3:
+            rows.append(Text(""))
+            rows.append(Text("Read from local agent logs only. Nothing leaves this machine.", style=theme.MUTED))
         return Group(*rows)
 
 
-def _hour_chart(a: AgentUsage, width: int, rows: int) -> list[Text]:
+def _bar_chart(title: str, values: list[int], width: int, rows: int, ends: tuple[str, str]) -> list[Text]:
+    """A titled column chart with start and end labels, stretched to fit the width."""
     inner = width - 4
-    stretch = max(1, min(4, inner // 24))
-    peak = max(a.hourly) or 1
-    out = [Text(f"    tokens per hour, last 24h (peak {short(peak)})", style=theme.MUTED)]
-    for line in area_chart(a.hourly, 24 * stretch, rows, vmax=peak, color=theme.ACCENT, stretch=stretch):
+    stretch = max(1, inner // len(values))
+    chart_w = len(values) * stretch
+    peak = max(values) or 1
+    out = [Text(f"    {title} (peak {short(peak)})", style=theme.MUTED)]
+    for line in area_chart(values, chart_w, rows, vmax=peak, color=theme.ACCENT, stretch=stretch):
         row = Text("    ")
         row.append_text(line)
         out.append(row)
-    out.append(Text("    24h ago" + " " * max(1, 24 * stretch - 10) + "now", style=theme.MUTED))
+    gap = max(1, chart_w - len(ends[0]) - len(ends[1]))
+    out.append(Text("    " + ends[0] + " " * gap + ends[1], style=theme.MUTED))
     out.append(Text(""))
     return out
 
