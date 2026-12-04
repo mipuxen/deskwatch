@@ -50,6 +50,26 @@ class AgentsPanel(Panel):
         found = sum(1 for a in data if a.detected)
         return f"{found} detected" + (f", active: {', '.join(active)}" if active else "")
 
+    def status(self, data: list[AgentUsage]) -> Text:
+        now = time.time()
+        out = Text("AI ", style=theme.MUTED)
+        shown = 0
+        for a in data:
+            if not a.detected or a.tokens_24h == 0:
+                continue
+            if shown:
+                out.append("  ")
+            active = a.last_event and now - a.last_event < ACTIVE_WITHIN
+            out.append("● " if active else "○ ", style=theme.GOOD if active else theme.MUTED)
+            out.append(f"{sanitize(a.name)} ", style=theme.TEXT)
+            out.append(f"{short(a.tokens_24h)}/24h", style=theme.MUTED)
+            for lim in a.limits:
+                out.append(f" {lim.label} {lim.used_percent:.0f}%", style=theme.usage_color(lim.used_percent))
+            shown += 1
+        if not shown:
+            out.append("no activity in 24h", style=theme.MUTED)
+        return out
+
     def render(self, data: list[AgentUsage], width: int, height: int) -> RenderableType:
         now = time.time()
         rows: list[Text] = []

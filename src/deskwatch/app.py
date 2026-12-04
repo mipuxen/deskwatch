@@ -15,6 +15,7 @@ from rich.console import Console
 from rich.live import Live
 
 from deskwatch import __version__
+from deskwatch import compact
 from deskwatch.layout import DashState, compose, hit_test
 from deskwatch.panel import PanelWorker
 from deskwatch.registry import discover
@@ -27,6 +28,13 @@ def build_parser() -> argparse.ArgumentParser:
         description="One terminal dashboard for AI agents, git repos, servers and system stats. "
         "Read-only: nothing is deleted and nothing leaves your machine.",
     )
+    p.add_argument(
+        "command",
+        nargs="?",
+        choices=["status"],
+        help="`status` prints a one-line summary and exits (for tmux or a shell prompt)",
+    )
+    p.add_argument("--compact", action="store_true", help="small live strip instead of the full dashboard (Ctrl+C quits)")
     p.add_argument("--list", action="store_true", help="list available panels and exit")
     p.add_argument("--panels", metavar="ID,ID", help="show only these panels, in this order")
     p.add_argument("--once", action="store_true", help="print one snapshot and exit (no live mode)")
@@ -60,6 +68,14 @@ def main(argv: list[str] | None = None) -> int:
     workers = {pid: PanelWorker(available[pid]()) for pid in wanted}
     state = DashState(order=wanted)
     console = Console()
+
+    if args.command == "status":
+        compact.warm_up(workers)
+        print(compact.status_line(workers))
+        return 0
+    if args.compact:
+        compact.warm_up(workers)
+        return compact.run_strip(console, workers)
 
     if args.once or not Terminal.supported():
         return _once(args, console, state, workers)

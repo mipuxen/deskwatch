@@ -93,7 +93,30 @@ All panels are visible by default. The layout is two columns, and one column on 
 | `--list` | list the available panels |
 | `--panels id,id` | show only these panels, in this order |
 | `--once` | print one snapshot and exit |
+| `status` | print a one-line summary and exit |
+| `--compact` | small live strip instead of the full dashboard |
 | `--width N` | with `--once`, the snapshot width |
+
+## Background modes
+
+For when the full dashboard is too much.
+
+```bash
+deskwatch status            # one line, then exits
+deskwatch --compact         # small live strip, Ctrl+C quits
+```
+
+`deskwatch status` prints something like `AI ● Claude Code 569.3k/24h │ CPU 4%  MEM 38%  DISK 41%`. It is plain text, so it fits a tmux status bar:
+
+```tmux
+set -g status-interval 10
+set -g status-right '#(deskwatch status) '
+```
+
+or a shell prompt (`PS1`, starship custom module). `--panels` works here too, for example `deskwatch status --panels system`.
+
+`deskwatch --compact` shows one colored row per panel and updates in place. Run it in a small terminal pane or at the bottom of a tmux window.
+Every panel gets its compact text from its `status()` method, which defaults to the collapsed summary, so new panels appear in both modes.
 
 ## About the agents panel
 
