@@ -1,0 +1,115 @@
+<h1 align="center">deskwatch</h1>
+
+<p align="center">
+  One terminal dashboard for your AI agents, git repos, servers and system stats.<br>
+  Read-only. Nothing leaves your machine.
+</p>
+
+<p align="center">
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776ab">
+  <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green">
+  <img alt="Read-only" src="https://img.shields.io/badge/mode-read--only-5fd787">
+  <img alt="No network" src="https://img.shields.io/badge/network-none-5fd7ff">
+</p>
+
+<p align="center">
+  <img src="docs/screenshot.svg" width="900" alt="deskwatch showing the AI agents and System panels">
+</p>
+
+## What it is
+
+deskwatch is a small Python script that draws a live dashboard in your terminal with [rich](https://github.com/Textualize/rich).
+Every part of the dashboard is a panel, and every panel is one module you can add or delete.
+
+| Panel | Shows | Status |
+|---|---|---|
+| `system` | CPU, memory, disk, load, uptime | ready |
+| `agents` | token usage (5h, 24h, 7d) and limits for Claude Code, Codex CLI and Gemini CLI | ready |
+| `git` | state of your git repositories | planned |
+| `servers` | local ports and services | planned |
+
+## Rules it follows
+
+- **Read-only.** It reads files and system counters. It never writes, deletes or changes anything.
+- **Offline.** There is no network code. Nothing is sent anywhere.
+- **Contained.** Each panel runs on its own thread. A slow or crashing panel only affects its own frame.
+- **Safe output.** Text that comes from files or processes is stripped of control characters before it is drawn.
+
+## Try it
+
+```bash
+git clone https://github.com/mipuxen/deskwatch
+cd deskwatch
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e .
+deskwatch
+```
+
+`pip install -e ".[full]"` adds `psutil`, which gives full system stats on macOS and Windows. On Linux it is optional.
+
+## Using it
+
+The live view needs a terminal on Linux or macOS. Elsewhere, `deskwatch` prints one snapshot.
+
+| Action | Mouse | Keyboard |
+|---|---|---|
+| Collapse or expand a panel | click `▾` | `c` |
+| Enlarge a panel to the full screen | click `□` | `f` |
+| Hide a panel | click `×` | `x` |
+| Bring a hidden panel back | click its chip in the bottom bar | `a` restores all |
+| Move the selection | click a panel | `Tab` |
+| Leave full screen | click `■` | `Esc` |
+| Quit | | `q` |
+
+All panels are visible by default. The layout is two columns, and one column on terminals narrower than 80 columns.
+
+| Option | Meaning |
+|---|---|
+| `--list` | list the available panels |
+| `--panels id,id` | show only these panels, in this order |
+| `--once` | print one snapshot and exit |
+| `--width N` | with `--once`, the snapshot width |
+
+## About the agents panel
+
+It reads the logs that the agents already keep on your machine: `~/.claude/projects`, `~/.codex/sessions` and `~/.gemini/tmp`
+(`CLAUDE_CONFIG_DIR` and `CODEX_HOME` are respected). Files are read incrementally, so it stays light with large logs.
+
+- **Claude Code** and **Gemini CLI** do not write their plan limits to local files, so only usage is shown for them.
+- **Codex CLI** writes its rate limits to its logs, so those are shown as bars with the time left until reset.
+- Cache re-reads are not counted as usage.
+
+## Add a panel
+
+Create `src/deskwatch/panels/mypanel.py`:
+
+```python
+from rich.text import Text
+from deskwatch.panel import Panel
+
+
+class MyPanel(Panel):
+    id = "mine"
+    title = "My panel"
+    refresh_interval = 2.0
+
+    def collect(self):
+        # Runs on a background thread. Read only, never write.
+        return {"answer": 42}
+
+    def render(self, data, width, height):
+        return Text(f"answer: {data['answer']}")
+```
+
+It shows up on the next start. To remove a panel, delete its file. Packages can also provide panels through the `deskwatch.panels` entry point group.
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+pytest
+```
+
+## License
+
+MIT, see [LICENSE](LICENSE).
