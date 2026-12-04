@@ -31,6 +31,9 @@ class Panel(ABC):
     # Text shown in the panel's title bar.
     title: str = ""
 
+    # Where the panel sits in the grid: lower comes first (ties: by id).
+    rank: int = 100
+
     # Seconds between two `collect` calls.
     refresh_interval: float = 2.0
 
@@ -62,6 +65,13 @@ class Panel(ABC):
         view needs something different.
         """
         return self.summary(data)
+
+    def brief(self, data: Any) -> "str | Text":
+        """Even shorter than `status`, for the summary row at the top of the dashboard.
+
+        Defaults to `status`; override it when `status` can get long.
+        """
+        return self.status(data)
 
 
 @dataclass

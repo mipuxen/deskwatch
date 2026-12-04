@@ -1,0 +1,271 @@
+"""Git repos panel: branch, changes, ahead/behind and last commit.
+
+Read-only. It runs `git status` and `git log` on repos it finds on this
+machine and never fetches, pulls, commits or touches the network. Git is
+started with a clean environment and with the settings that could run
+programs from a repo's own config switched off.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from rich.cells import cell_len, set_cell_size
+from rich.console import Group, RenderableType
+from rich.text import Text
+
+from deskwatch import theme
+from deskwatch.i18n import t
+from deskwatch.panel import Panel, sanitize
+
+# Folders (inside the home folder) where code usually lives. The current
+# folder is always looked at too. DESKWATCH_REPOS replaces all of this.
+COMMON_ROOTS = ("code", "projects", "dev", "src", "Developer", "work", "repos", "git", "workspace")
+MAX_REPOS = 20
+SCAN_EVERY = 60.0  # seconds between looks for new repos
+GIT_TIMEOUT = 4.0
+
+
+@dataclass
+class RepoInfo:
+    name: str
+    path: str
+    branch: str = ""
+    detached: bool = False
+    ahead: int = 0
+    behind: int = 0
+    changed: int = 0
+    untracked: int = 0
+    conflicts: int = 0
+    last_commit: float | None = None
+    subject: str = ""
+    error: str | None = None
+
+    @property
+    def dirty(self) -> bool:
+        return bool(self.changed or self.untracked or self.conflicts)
+
+
+@dataclass
+class GitData:
+    repos: list[RepoInfo]
+    where: str
+    git_missing: bool = False
+
+
+def find_repos(roots: list[Path]) -> list[Path]:
+    """Repos at, or one or two levels below, the given folders. Symlinks are not followed."""
+    found: list[Path] = []
+    seen: set[Path] = set()
+
+    def is_repo(p: Path) -> bool:
+        return not p.is_symlink() and (p / ".git").exists()
+
+    def children(p: Path) -> list[Path]:
+        try:
+            return sorted(c for c in p.iterdir() if c.is_dir() and not c.is_symlink() and not c.name.startswith("."))
+        except OSError:
+            return []
+
+    for root in roots:
+        if not root.is_dir() or root.is_symlink():
+            continue
+        if is_repo(root):
+            candidates = [root]
+        else:
+            candidates = []
+            for child in children(root):
+                if is_repo(child):
+                    candidates.append(child)
+                else:
+                    candidates.extend(g for g in children(child) if is_repo(g))
+        for c in candidates:
+            real = c.resolve()
+            if real not in seen:
+                seen.add(real)
+                found.append(c)
+            if len(found) >= MAX_REPOS:
+                return found
+    return found
+
+
+def default_roots(env: dict[str, str] | None = None) -> list[Path]:
+    env = os.environ if env is None else env
+    custom = env.get("DESKWATCH_REPOS")
+    if custom:
+        return [Path(p).expanduser() for p in custom.split(os.pathsep) if p.strip()]
+    home = Path.home()
+    roots = [Path.cwd()] + [home / name for name in COMMON_ROOTS]
+    return roots
+
+
+def _git(path: Path, *args: str) -> str:
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": os.environ.get("HOME", ""),
+        "LC_ALL": "C",
+        "GIT_OPTIONAL_LOCKS": "0",  # never write to the repo, not even the index
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+    cmd = ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C", str(path), *args]
+    out = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=GIT_TIMEOUT, stdin=subprocess.DEVNULL)
+    if out.returncode != 0:
+        raise RuntimeError((out.stderr.strip().splitlines() or ["git failed"])[0])
+    return out.stdout
+
+
+def parse_status(text: str, info: RepoInfo) -> None:
+    """Fill branch, ahead/behind and change counts from `git status --porcelain=v2 --branch`."""
+    for line in text.splitlines():
+        if line.startswith("# branch.head "):
+            head = line[len("# branch.head ") :]
+            info.detached = head == "(detached)"
+            info.branch = "detached" if info.detached else head
+        elif line.startswith("# branch.ab "):
+            parts = line.split()
+            try:
+                info.ahead, info.behind = int(parts[2].lstrip("+")), abs(int(parts[3]))
+            except (IndexError, ValueError):
+                pass
+        elif line.startswith("? "):
+            info.untracked += 1
+        elif line.startswith("u "):
+            info.conflicts += 1
+        elif line[:2] in ("1 ", "2 "):
+            info.changed += 1
+
+
+def read_repo(path: Path) -> RepoInfo:
+    info = RepoInfo(name=path.name, path=str(path))
+    try:
+        parse_status(_git(path, "status", "--porcelain=v2", "--branch", "--no-renames"), info)
+        log = _git(path, "log", "-1", "--format=%ct%x1f%s").strip()
+        if log:
+            stamp, _, subject = log.partition("\x1f")
+            info.last_commit, info.subject = float(stamp), subject
+    except (RuntimeError, ValueError, OSError, subprocess.TimeoutExpired) as exc:
+        info.error = f"{type(exc).__name__}"
+    return info
+
+
+def ago(epoch: float, now: float) -> str:
+    secs = max(0, int(now - epoch))
+    for size, unit in ((7 * 86400, "w"), (86400, "d"), (3600, "h"), (60, "m")):
+        if secs >= size:
+            return f"{secs // size}{unit}"
+    return "now"
+
+
+class GitPanel(Panel):
+    id = "git"
+    rank = 30
+    title = "Git repos"
+    refresh_interval = 10.0
+
+    def __init__(self) -> None:
+        self._roots = default_roots()
+        self._paths: list[Path] = []
+        self._scanned = 0.0
+
+    def collect(self) -> GitData:
+        where = ", ".join(sanitize(str(r)) for r in self._roots[:3])
+        if shutil.which("git") is None:
+            return GitData([], where, git_missing=True)
+        now = time.monotonic()
+        if now - self._scanned > SCAN_EVERY or not self._paths:
+            self._paths = find_repos(self._roots)
+            self._scanned = now
+        repos = [read_repo(p) for p in self._paths]
+        repos.sort(key=lambda r: r.last_commit or 0, reverse=True)
+        return GitData(repos, where)
+
+    def summary(self, data: GitData) -> str:
+        if data.git_missing:
+            return t("git.no_git")
+        dirty = sum(1 for r in data.repos if r.dirty)
+        return t("git.summary", count=len(data.repos), dirty=dirty)
+
+    def status(self, data: GitData) -> Text:
+        out = Text(t("git.status_label") + " ", style=theme.MUTED)
+        if data.git_missing or not data.repos:
+            out.append(t("git.no_git") if data.git_missing else t("git.none_short"), style=theme.MUTED)
+            return out
+        dirty = sum(1 for r in data.repos if r.dirty)
+        out.append(f"{len(data.repos)} ", style=theme.TEXT)
+        out.append(t("git.repos"), style=theme.MUTED)
+        out.append("  ")
+        out.append(f"{dirty} " + t("git.dirty"), style=theme.WARN if dirty else theme.GOOD)
+        return out
+
+    def render(self, data: GitData, width: int, height: int) -> RenderableType:
+        if data.git_missing:
+            return Text(t("git.no_git"), style=theme.MUTED)
+        if not data.repos:
+            return Text(t("git.none", where=data.where), style=theme.MUTED)
+        now = time.time()
+        room = max(1, height - 2)  # leave a row for the footer
+        shown = data.repos[:room] if len(data.repos) > room else data.repos
+        name_w = min(22, max(len(r.name) for r in shown))
+        branch_w = min(18, max(len(r.branch) for r in shown))
+        rows = [_row(r, name_w, branch_w, width, now) for r in shown]
+        if len(shown) < len(data.repos):
+            rows.append(Text(t("git.more", count=len(data.repos) - len(shown)), style=theme.MUTED))
+        elif height - len(rows) >= 3:
+            rows.append(Text(""))
+            rows.append(Text(t("git.footer", where=data.where), style=theme.MUTED))
+        for row in rows:
+            row.no_wrap = True
+            row.overflow = "ellipsis"
+        return Group(*rows)
+
+
+def _row(r: RepoInfo, name_w: int, branch_w: int, width: int, now: float) -> Text:
+    row = Text()
+    if r.error:
+        row.append("● ", style=theme.BAD)
+    elif r.conflicts:
+        row.append("● ", style=theme.BAD)
+    elif r.dirty:
+        row.append("● ", style=theme.WARN)
+    else:
+        row.append("● ", style=theme.GOOD)
+    row.append(_pad(sanitize(r.name), name_w), style=theme.TEXT)
+    row.append("  ")
+    row.append(_pad(sanitize(r.branch), branch_w), style=theme.ACCENT)
+    row.append("  ")
+    if r.error:
+        row.append(r.error, style=theme.BAD)
+        return row
+    ahead_behind = (f"↑{r.ahead}" if r.ahead else "  ") + " " + (f"↓{r.behind}" if r.behind else "  ")
+    row.append(_pad(ahead_behind, 7), style=theme.MUTED)
+    bits = Text()
+    if r.conflicts:
+        bits.append(t("git.conflicts", n=r.conflicts) + " ", style=theme.BAD)
+    if r.changed:
+        bits.append(t("git.changed", n=r.changed) + " ", style=theme.WARN)
+    if r.untracked:
+        bits.append(t("git.new", n=r.untracked) + " ", style=theme.MUTED)
+    if not r.dirty:
+        bits.append(t("git.clean"), style=theme.MUTED)
+    row.append_text(bits)
+    used = cell_len(row.plain)
+    tail = ""
+    if r.last_commit:
+        tail = ago(r.last_commit, now)
+    if width - used > 30 and r.subject:
+        row.append("  " + tail + "  ", style=theme.MUTED)
+        room = width - cell_len(row.plain)
+        row.append(set_cell_size(sanitize(r.subject), min(room, cell_len(sanitize(r.subject)))).rstrip(), style=theme.MUTED)
+    elif tail:
+        row.append("  " + tail, style=theme.MUTED)
+    return row
+
+
+def _pad(text: str, width: int) -> str:
+    return set_cell_size(text, width) if cell_len(text) != width else text

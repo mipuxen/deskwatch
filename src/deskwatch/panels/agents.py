@@ -36,6 +36,7 @@ def until(epoch: float, now: float) -> str:
 
 class AgentsPanel(Panel):
     id = "agents"
+    rank = 20
     title = "AI agents"
     refresh_interval = 5.0
 
@@ -63,12 +64,26 @@ class AgentsPanel(Panel):
             active = a.last_event and now - a.last_event < ACTIVE_WITHIN
             out.append("● " if active else "○ ", style=theme.GOOD if active else theme.MUTED)
             out.append(f"{sanitize(a.name)} ", style=theme.TEXT)
-            out.append(f"{short(a.tokens_24h)}/24h", style=theme.MUTED)
+            out.append(short(a.tokens_24h), style=theme.MUTED)
             for lim in a.limits:
                 out.append(f" {lim.label} {lim.used_percent:.0f}%", style=theme.usage_color(lim.used_percent))
             shown += 1
         if not shown:
             out.append(t("agents.status_idle"), style=theme.MUTED)
+        return out
+
+    def brief(self, data: list[AgentUsage]) -> Text:
+        now = time.time()
+        out = Text(t("agents.status_label") + " ", style=theme.MUTED)
+        active = sum(1 for a in data if a.last_event and now - a.last_event < ACTIVE_WITHIN)
+        total = sum(a.tokens_24h for a in data if a.detected)
+        if not total:
+            out.append(t("agents.status_idle"), style=theme.MUTED)
+            return out
+        out.append(short(total), style=theme.TEXT)
+        if active:
+            out.append("  ● ", style=theme.GOOD)
+            out.append(t("agents.active", count=active), style=theme.MUTED)
         return out
 
     def render(self, data: list[AgentUsage], width: int, height: int) -> RenderableType:

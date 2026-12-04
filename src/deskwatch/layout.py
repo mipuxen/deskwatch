@@ -210,7 +210,7 @@ def compose(
             return COLLAPSED_HEIGHT
         w = width // cols
         natural = len(console.render_lines(
-            render_body(workers[pid], w - 4, 200),
+            render_body(workers[pid], w - 4, avail - 2),
             console.options.update_width(w - 4),
             pad=False,
         ))
@@ -297,7 +297,7 @@ def _header(console: Console, workers: dict[str, PanelWorker], ids: list[str], w
     """The summary row: every visible panel's short status on one line."""
     text = Text(" ")
     for pid in ids:
-        part = status_text(workers[pid])
+        part = status_text(workers[pid], brief=True)
         if not part.plain:
             continue
         if len(text.plain) > 1:

@@ -13,20 +13,21 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshot.svg" width="900" alt="deskwatch showing the AI agents and System panels with demo data">
+  <img src="docs/demo.gif" width="900" alt="deskwatch showing the System, AI agents, Git repos and Servers panels with demo data, then collapsing and enlarging a panel">
 </p>
 
 ## What it is
 
 deskwatch is a small Python program that draws a live dashboard in your terminal with [rich](https://github.com/Textualize/rich).
 Every part of the dashboard is a panel, and every panel is one module you can add or delete.
+A summary row at the top shows the headline numbers of every panel, and the panels below only take the room they need.
 
 | Panel | Shows | Status |
 |---|---|---|
 | `system` | CPU (also per core), memory, disk, load, uptime | ready |
 | `agents` | token usage (5h, 24h, 7d) and limits for Claude Code, Codex CLI and Gemini CLI | ready |
-| `git` | state of your git repositories | planned |
-| `servers` | local ports and services | planned |
+| `git` | branch, changes, ahead/behind and last commit of the git repos in your code folders (read-only, no network) | ready |
+| `servers` | the TCP ports this machine listens on and which process owns them, with the ones reachable from other machines marked (local, read-only) | ready |
 
 ## Install
 
@@ -55,8 +56,7 @@ uv tool install git+https://github.com/mipuxen/deskwatch     # uv
 python3 -m venv ~/.deskwatch && ~/.deskwatch/bin/pip install git+https://github.com/mipuxen/deskwatch
 ```
 
-The last one needs no extra tools and works even with an old pip. To update, run the same command again with `--upgrade`
-(`pipx upgrade deskwatch`, `uv tool upgrade deskwatch`).
+The last one needs no extra tools and works even with an old pip. To update, run the one-line installer again (it replaces the old copy), or `pipx upgrade deskwatch` / `uv tool upgrade deskwatch`.
 
 To remove it: `pipx uninstall deskwatch`, or `uv tool uninstall deskwatch`, or delete `~/.local/share/deskwatch` and `~/.local/bin/deskwatch` if you used the installer's virtual environment.
 
@@ -64,7 +64,7 @@ On macOS and Windows `psutil` is installed automatically for full system stats. 
 
 ## Quick tour
 
-1. Run `deskwatch`. Both panels are visible and expanded.
+1. Run `deskwatch`. All panels are visible and expanded.
 2. Click the icons in a panel's title bar, or use the keys, to collapse, enlarge or hide it.
 3. Press `q` to quit.
 
@@ -125,6 +125,24 @@ It reads the logs that the agents already keep on your machine: `~/.claude/proje
 - **Codex CLI** writes its rate limits to its logs, so those are shown as bars with the time left until reset.
 - An agent with no logs in the last 7 days says so, and shows which folder it looked in.
 
+## About the git panel
+
+It finds git repositories in the folder you start deskwatch from and in common code folders in your home (`code`, `projects`, `dev`,
+`src`, `Developer`, `work`, `repos`, `git`, `workspace`), one or two levels deep, and shows each one's branch, number of changed and
+new files, commits ahead and behind, and last commit. To look somewhere else, set `DESKWATCH_REPOS=/path/one:/path/two`.
+
+It only runs `git status` and `git log`. It never fetches, pulls or commits, so ahead and behind are counted against the last fetch you
+did yourself. Git runs with optional locks off, so not even the index is rewritten, and with the repository's own fsmonitor and hooks
+settings switched off. At most 20 repositories are shown, and symlinked folders are skipped.
+
+## About the servers panel
+
+It lists the TCP ports your machine is listening on and the process that owns each one. A port bound to every network interface
+(`0.0.0.0` or `::`) is marked **exposed**, because other machines on the network can reach it. Ports bound to `127.0.0.1` are **local**.
+
+On Linux it reads `/proc`, and on macOS and Windows it uses psutil (with `lsof` as the macOS fallback). It never connects to anything, and
+processes of other users show as unknown because the system does not let you look inside them.
+
 ## Languages
 
 The interface is available in English, Uzbek (`uz`), Russian (`ru`) and Korean (`ko`). deskwatch picks the language of your system
@@ -169,6 +187,7 @@ Each panel runs on its own thread, so a slow or crashing panel only affects its 
 - **Read-only.** It reads files and system counters. It never writes, deletes or changes anything.
 - **Offline.** There is no network code. Nothing is sent anywhere.
 - **Safe output.** Text that comes from files or processes is stripped of control characters before it is drawn.
+- **Nothing changes in your repos.** The git panel only runs `git status` and `git log`, with locks and repo-defined commands switched off.
 - **Small footprint.** Logs are read incrementally with size caps, and symlinks are not followed.
 
 ## Troubleshooting

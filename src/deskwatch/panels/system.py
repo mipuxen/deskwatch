@@ -81,6 +81,7 @@ def parse_meminfo(text: str) -> tuple[int, int] | None:
 
 class SystemPanel(Panel):
     id = "system"
+    rank = 10
     title = "System"
     refresh_interval = 1.0
 

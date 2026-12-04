@@ -10,6 +10,8 @@ import time
 from deskwatch.panel import Panel
 from deskwatch.panels._agent_sources import AgentUsage, Limit
 from deskwatch.panels.agents import AgentsPanel
+from deskwatch.panels.git import GitData, GitPanel, RepoInfo
+from deskwatch.panels.servers import Listener, ServersData, ServersPanel
 from deskwatch.panels.system import SystemPanel, SystemStats
 
 
@@ -75,4 +77,44 @@ class DemoAgentsPanel(AgentsPanel):
         ]
 
 
-DEMO_PANELS: dict[str, type[Panel]] = {"system": DemoSystemPanel, "agents": DemoAgentsPanel}
+class DemoGitPanel(GitPanel):
+    """Git panel with made-up repos: no folder is scanned and git is never run."""
+
+    def __init__(self) -> None:
+        pass
+
+    def collect(self) -> GitData:
+        now = time.time()
+        repos = [
+            RepoInfo("deskwatch", "~/code/deskwatch", "feature/ports", ahead=2, changed=3, untracked=1,
+                     last_commit=now - 1500, subject="Add the servers panel"),
+            RepoInfo("website", "~/code/website", "main", behind=4, last_commit=now - 6 * 3600,
+                     subject="Update pricing page copy"),
+            RepoInfo("notes", "~/code/notes", "main", untracked=2, last_commit=now - 2 * 86400,
+                     subject="Weekly review"),
+            RepoInfo("api-gateway", "~/work/api-gateway", "fix/timeouts", ahead=1, conflicts=1, changed=2,
+                     last_commit=now - 3 * 86400, subject="Retry upstream calls once"),
+            RepoInfo("dotfiles", "~/dotfiles", "main", last_commit=now - 19 * 86400, subject="Tidy shell aliases"),
+        ]
+        return GitData(repos, "~/code, ~/work")
+
+
+class DemoServersPanel(ServersPanel):
+    """Servers panel with made-up listeners: nothing is read from this machine."""
+
+    def collect(self) -> ServersData:
+        return ServersData([
+            Listener(22, "0.0.0.0", "sshd"),
+            Listener(3000, "127.0.0.1", "node"),
+            Listener(5432, "127.0.0.1", "postgres"),
+            Listener(6379, "127.0.0.1", "redis-server"),
+            Listener(8080, "0.0.0.0", "python3"),
+        ])
+
+
+DEMO_PANELS: dict[str, type[Panel]] = {
+    "system": DemoSystemPanel,
+    "agents": DemoAgentsPanel,
+    "git": DemoGitPanel,
+    "servers": DemoServersPanel,
+}
