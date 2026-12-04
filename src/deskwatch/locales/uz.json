@@ -38,7 +38,7 @@
   "git.conflicts": "{n} to'qnashuv",
   "git.clean": "toza",
   "git.repos": "repo",
-  "git.dirty": "o'zgarishli",
+  "git.dirty": "o'zgargan",
   "git.more": "… yana {count} ta",
   "git.summary": "{count} repo, {dirty} tasida o'zgarish bor",
   "git.status_label": "GIT",
@@ -46,7 +46,7 @@
   "panel.servers.title": "Serverlar",
   "servers.none": "hech narsa TCP portni tinglamayapti",
   "servers.unavailable": "bu yerda ochiq portlar ro'yxatini o'qib bo'lmaydi",
-  "servers.open": "port ochiq",
+  "servers.open": "ochiq",
   "servers.exposed": "ochiq tarmoqqa",
   "servers.exposed_label": "tarmoqqa ochiq",
   "servers.local_label": "mahalliy",
@@ -55,5 +55,6 @@
   "servers.summary": "{count} port ochiq, {exposed} tasi tarmoqqa ochiq",
   "servers.status_label": "PORTLAR",
   "servers.footer": "Faqat o'qiydi, faqat mahalliy. tarmoqqa ochiq = boshqa kompyuterlardan ulanish mumkin.",
-  "servers.footer_hidden": "tarmoqqa ochiq = boshqa kompyuterlardan ulanish mumkin. Boshqa foydalanuvchilar jarayonlari yashirin."
+  "servers.footer_hidden": "tarmoqqa ochiq = boshqa kompyuterlardan ulanish mumkin. Boshqa foydalanuvchilar jarayonlari yashirin.",
+  "agents.active": "{count} faol"
 }

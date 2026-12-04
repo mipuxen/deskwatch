@@ -72,6 +72,20 @@ class AgentsPanel(Panel):
             out.append(t("agents.status_idle"), style=theme.MUTED)
         return out
 
+    def brief(self, data: list[AgentUsage]) -> Text:
+        now = time.time()
+        out = Text(t("agents.status_label") + " ", style=theme.MUTED)
+        active = sum(1 for a in data if a.last_event and now - a.last_event < ACTIVE_WITHIN)
+        total = sum(a.tokens_24h for a in data if a.detected)
+        if not total:
+            out.append(t("agents.status_idle"), style=theme.MUTED)
+            return out
+        out.append(short(total), style=theme.TEXT)
+        if active:
+            out.append("  ● ", style=theme.GOOD)
+            out.append(t("agents.active", count=active), style=theme.MUTED)
+        return out
+
     def render(self, data: list[AgentUsage], width: int, height: int) -> RenderableType:
         now = time.time()
         rows: list[Text] = []

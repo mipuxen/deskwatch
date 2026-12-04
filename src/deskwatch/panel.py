@@ -66,6 +66,13 @@ class Panel(ABC):
         """
         return self.summary(data)
 
+    def brief(self, data: Any) -> "str | Text":
+        """Even shorter than `status`, for the summary row at the top of the dashboard.
+
+        Defaults to `status`; override it when `status` can get long.
+        """
+        return self.status(data)
+
 
 @dataclass
 class Snapshot:

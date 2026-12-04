@@ -38,7 +38,7 @@
   "git.conflicts": "{n} conflicts",
   "git.clean": "clean",
   "git.repos": "repos",
-  "git.dirty": "with changes",
+  "git.dirty": "changed",
   "git.more": "… and {count} more",
   "git.summary": "{count} repos, {dirty} with changes",
   "git.status_label": "GIT",
@@ -46,7 +46,7 @@
   "panel.servers.title": "Servers",
   "servers.none": "nothing is listening on a TCP port",
   "servers.unavailable": "cannot read the list of open ports here",
-  "servers.open": "ports open",
+  "servers.open": "open",
   "servers.exposed": "exposed",
   "servers.exposed_label": "exposed",
   "servers.local_label": "local",
@@ -55,5 +55,6 @@
   "servers.summary": "{count} ports open, {exposed} exposed",
   "servers.status_label": "PORTS",
   "servers.footer": "Read-only, local only. exposed = reachable from other machines.",
-  "servers.footer_hidden": "exposed = reachable from other machines. Other users' processes are hidden."
+  "servers.footer_hidden": "exposed = reachable from other machines. Other users' processes are hidden.",
+  "agents.active": "{count} active"
 }
