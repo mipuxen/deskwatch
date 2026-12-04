@@ -1,0 +1,52 @@
+"""Tests for demo mode and the installer script."""
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from deskwatch.demo import DEMO_PANELS
+from deskwatch.layout import DashState, compose
+from deskwatch.panel import PanelWorker
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def test_demo_panels_render_everywhere_without_touching_the_machine(monkeypatch):
+    import io
+
+    from rich.console import Console
+
+    # Demo mode must never read agent logs.
+    monkeypatch.setattr("deskwatch.panels._agent_sources.find_files", lambda *a, **k: pytest.fail("disk read"))
+    workers = {pid: PanelWorker(cls()) for pid, cls in DEMO_PANELS.items()}
+    for w in workers.values():
+        w.collect_once()
+    for width, height in ((60, 12), (130, 44), (240, 60)):
+        console = Console(width=width, height=height, file=io.StringIO())
+        screen, _ = compose(DashState(order=list(workers)), workers, console, width, height)
+        assert len(screen.lines) == height
+    assert all(w.snapshot.error is None for w in workers.values())
+
+
+def test_demo_flag_on_the_command_line():
+    out = subprocess.run([sys.executable, "-m", "deskwatch", "--demo", "status"], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0
+    assert "Codex CLI" in out.stdout and "5h 38%" in out.stdout
+
+
+def test_installer_is_valid_posix_shell():
+    sh = shutil.which("sh")
+    if sh is None:
+        pytest.skip("no sh")
+    assert subprocess.run([sh, "-n", str(ROOT / "install.sh")]).returncode == 0
+
+
+def test_installer_stops_politely_without_python():
+    sh = shutil.which("sh")
+    if sh is None:
+        pytest.skip("no sh")
+    out = subprocess.run([sh, str(ROOT / "install.sh")], capture_output=True, text=True, env={"PATH": "/nonexistent"})
+    assert out.returncode == 1 and "Python 3.9" in out.stderr

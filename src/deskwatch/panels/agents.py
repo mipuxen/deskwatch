@@ -102,12 +102,18 @@ class AgentsPanel(Panel):
             if a.tokens_24h > 0:
                 charted.append((len(rows), a))
 
-        # Give every chart an equal share of the height that is left over.
+        # Charts share the height that is left. With little room, drop the 7-day
+        # chart first and then all charts, rather than drawing tiny ones.
         if charted:
             spare = height - len(rows) - 3  # keep room for the footer
-            each = (spare - 4 * len(charted)) // (2 * len(charted))
-            if each >= 2:
-                each = min(each, 12)
+            per_chart_overhead = 3  # title, axis labels, blank line
+            kinds = 0
+            for count in (2, 1):
+                body = (spare - per_chart_overhead * count * len(charted)) // (count * len(charted))
+                if body >= 3:
+                    kinds, each = count, min(body, 12)
+                    break
+            if kinds:
                 out: list[Text] = []
                 at = {i: a for i, a in charted}
                 for i, r in enumerate(rows):
@@ -115,12 +121,13 @@ class AgentsPanel(Panel):
                     if i + 1 in at:
                         a = at[i + 1]
                         out.extend(_bar_chart("tokens per hour, last 24h", a.hourly, width, each, ("24h ago", "now")))
-                        out.extend(_bar_chart("tokens per day, last 7 days", a.daily, width, each, ("7d ago", "today")))
+                        if kinds == 2:
+                            out.extend(_bar_chart("tokens per day, last 7 days", a.daily, width, each, ("7d ago", "today")))
                 rows = out
         if height - len(rows) >= 3:
             rows.append(Text(""))
-            rows.append(Text("Read from local agent logs only. Nothing leaves this machine.", style=theme.MUTED))
-        return Group(*rows)
+            rows.append(Text("Local logs only. Nothing leaves this machine.", style=theme.MUTED))
+        return Group(*_no_wrap(rows))
 
 
 def _bar_chart(title: str, values: list[int], width: int, rows: int, ends: tuple[str, str]) -> list[Text]:
@@ -151,3 +158,11 @@ def _limit_row(label: str, pct: float, resets_at: float | None, now: float, widt
     if resets_at:
         t.append(f"  resets in {until(resets_at, now)}", style=theme.MUTED)
     return t
+
+
+def _no_wrap(rows: list[Text]) -> list[Text]:
+    """Cut long rows with an ellipsis instead of wrapping them onto more lines."""
+    for row in rows:
+        row.no_wrap = True
+        row.overflow = "ellipsis"
+    return rows

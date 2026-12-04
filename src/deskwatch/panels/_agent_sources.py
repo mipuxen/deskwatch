@@ -42,7 +42,7 @@ class FileState:
     offset: int = 0
     inode: int | None = None
     buckets: dict[int, int] = field(default_factory=dict)  # hour epoch -> tokens
-    seen: set[str] = field(default_factory=set)
+    seen: dict[str, tuple[float, int]] = field(default_factory=dict)  # message key -> (time, tokens counted)
     last_event: float = 0.0
     limits: list[Limit] = field(default_factory=list)
     limits_at: float = 0.0
@@ -341,9 +341,13 @@ class UsageReader:
                 if ev:
                     ts, tok, key = ev
                     if key is not None:
-                        if key in fs.seen:
-                            continue
-                        fs.seen.add(key)
+                        # A message can be logged several times while it streams.
+                        # Count it once, and keep the largest usage that was logged.
+                        first_ts, counted = fs.seen.get(key, (ts, 0))
+                        fs.seen[key] = (first_ts, max(counted, tok))
+                        if tok > counted:
+                            _add(fs, first_ts, tok - counted)
+                        continue
                     _add(fs, ts, tok)
             if src.limits:
                 lim = src.limits(obj, now)

@@ -47,6 +47,7 @@ class DashState:
     collapsed: set[str] = field(default_factory=set)
     enlarged: str | None = None
     selected: str | None = None
+    mouse: bool = True  # False where the terminal cannot report clicks
 
     def __post_init__(self) -> None:
         if self.selected is None and self.order:
@@ -279,6 +280,8 @@ def _status_bar(
             x += len(text)
 
     add(" q quit · Tab select · c collapse · f enlarge · x hide ", dim)
+    if not state.mouse:
+        add("· clicks are not supported in this terminal, use the keys ", dim)
     hidden = [i for i in state.order if i in state.hidden]
     if hidden:
         add(" restore: ", dim)

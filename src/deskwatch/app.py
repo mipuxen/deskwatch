@@ -19,7 +19,7 @@ from deskwatch import compact
 from deskwatch.layout import DashState, compose, hit_test
 from deskwatch.panel import PanelWorker
 from deskwatch.registry import discover
-from deskwatch.terminal import Terminal
+from deskwatch.terminal import Terminal, mouse_supported
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -35,6 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="`status` prints a one-line summary and exits (for tmux or a shell prompt)",
     )
     p.add_argument("--compact", action="store_true", help="small live strip instead of the full dashboard (Ctrl+C quits)")
+    p.add_argument("--demo", action="store_true", help="show made-up data instead of reading this machine")
     p.add_argument("--list", action="store_true", help="list available panels and exit")
     p.add_argument("--panels", metavar="ID,ID", help="show only these panels, in this order")
     p.add_argument("--once", action="store_true", help="print one snapshot and exit (no live mode)")
@@ -53,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.panels:
-        wanted = [x.strip() for x in args.panels.split(",") if x.strip()]
+        wanted = list(dict.fromkeys(x.strip() for x in args.panels.split(",") if x.strip()))
         unknown = [x for x in wanted if x not in available]
         if unknown:
             print(f"deskwatch: unknown panel(s): {', '.join(unknown)}", file=sys.stderr)
@@ -65,8 +66,12 @@ def main(argv: list[str] | None = None) -> int:
         print("deskwatch: no panels available", file=sys.stderr)
         return 1
 
+    if args.demo:
+        from deskwatch.demo import DEMO_PANELS
+
+        available = {pid: DEMO_PANELS.get(pid, cls) for pid, cls in available.items()}
     workers = {pid: PanelWorker(available[pid]()) for pid in wanted}
-    state = DashState(order=wanted)
+    state = DashState(order=wanted, mouse=mouse_supported())
     console = Console()
 
     if args.command == "status":
