@@ -57,3 +57,9 @@ def test_installer_path_step_is_idempotent_and_opt_out():
     # The rc file is only appended to when the line is not there yet, and the user can opt out.
     assert 'grep -qF "$LINE"' in text
     assert "DESKWATCH_NO_PATH" in text
+
+
+def test_installer_reinstalls_instead_of_keeping_an_old_copy():
+    text = (ROOT / "install.sh").read_text()
+    # pip would skip a git URL whose version number did not change, so the old copy is removed first.
+    assert "pip uninstall" in text and "--no-cache-dir" in text
