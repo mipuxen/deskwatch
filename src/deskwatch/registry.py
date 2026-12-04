@@ -55,7 +55,7 @@ def discover(package: str = "deskwatch.panels") -> dict[str, type[Panel]]:
         for cls in _panel_classes(module):
             panels.setdefault(cls.id, cls)
 
-    for ep in metadata.entry_points(group=ENTRY_POINT_GROUP):
+    for ep in _entry_points():
         try:
             cls = ep.load()
         except Exception as exc:  # noqa: BLE001
@@ -67,6 +67,14 @@ def discover(package: str = "deskwatch.panels") -> dict[str, type[Panel]]:
             _warn(f"panel plugin '{ep.name}' is not a Panel subclass")
 
     return panels
+
+
+def _entry_points():
+    """Entry points of the plugin group, on both old and new Python versions."""
+    eps = metadata.entry_points()
+    if hasattr(eps, "select"):  # Python 3.10+
+        return eps.select(group=ENTRY_POINT_GROUP)
+    return eps.get(ENTRY_POINT_GROUP, [])  # Python 3.9
 
 
 def _warn(message: str) -> None:

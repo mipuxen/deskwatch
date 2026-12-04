@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776ab">
+  <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-3776ab">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Read-only" src="https://img.shields.io/badge/mode-read--only-5fd787">
   <img alt="No network" src="https://img.shields.io/badge/network-none-5fd7ff">
@@ -35,17 +35,42 @@ Every part of the dashboard is a panel, and every panel is one module you can ad
 - **Contained.** Each panel runs on its own thread. A slow or crashing panel only affects its own frame.
 - **Safe output.** Text that comes from files or processes is stripped of control characters before it is drawn.
 
-## Try it
+## Install
+
+deskwatch needs **Python 3.9 or newer**. macOS already has it, so there is nothing to install first. Pick one:
+
+```bash
+# 1. pipx (keeps it isolated, puts `deskwatch` on your PATH)
+brew install pipx && pipx ensurepath      # once; then open a new terminal
+pipx install git+https://github.com/mipuxen/deskwatch
+
+# 2. uv
+uv tool install git+https://github.com/mipuxen/deskwatch
+
+# 3. plain pip, no setup needed (works even with an old pip)
+python3 -m venv ~/.deskwatch
+~/.deskwatch/bin/pip install git+https://github.com/mipuxen/deskwatch
+~/.deskwatch/bin/deskwatch
+```
+
+Then run `deskwatch`. To update, run the same install command again with `--upgrade` (`pipx upgrade deskwatch` or `uv tool upgrade deskwatch`).
+
+For full system stats on macOS and Windows add `psutil`: `pipx install "deskwatch[full] @ git+https://github.com/mipuxen/deskwatch"`, or
+`pipx inject deskwatch psutil`.
+
+## Develop it
 
 ```bash
 git clone https://github.com/mipuxen/deskwatch
 cd deskwatch
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e .
-deskwatch
+python -m pip install --upgrade pip
+pip install -e ".[dev,full]"
+pytest
 ```
 
-`pip install -e ".[full]"` adds `psutil`, which gives full system stats on macOS and Windows. On Linux it is optional.
+Upgrade pip first: versions before 21.3 cannot install the project in editable mode and fail with
+`File "setup.py" or "setup.cfg" not found`. The non-editable installs above are not affected.
 
 ## Using it
 
@@ -68,7 +93,30 @@ All panels are visible by default. The layout is two columns, and one column on 
 | `--list` | list the available panels |
 | `--panels id,id` | show only these panels, in this order |
 | `--once` | print one snapshot and exit |
+| `status` | print a one-line summary and exit |
+| `--compact` | small live strip instead of the full dashboard |
 | `--width N` | with `--once`, the snapshot width |
+
+## Background modes
+
+For when the full dashboard is too much.
+
+```bash
+deskwatch status            # one line, then exits
+deskwatch --compact         # small live strip, Ctrl+C quits
+```
+
+`deskwatch status` prints something like `AI ● Claude Code 569.3k/24h │ CPU 4%  MEM 38%  DISK 41%`. It is plain text, so it fits a tmux status bar:
+
+```tmux
+set -g status-interval 10
+set -g status-right '#(deskwatch status) '
+```
+
+or a shell prompt (`PS1`, starship custom module). `--panels` works here too, for example `deskwatch status --panels system`.
+
+`deskwatch --compact` shows one colored row per panel and updates in place. Run it in a small terminal pane or at the bottom of a tmux window.
+Every panel gets its compact text from its `status()` method, which defaults to the collapsed summary, so new panels appear in both modes.
 
 ## About the agents panel
 
@@ -102,13 +150,6 @@ class MyPanel(Panel):
 ```
 
 It shows up on the next start. To remove a panel, delete its file. Packages can also provide panels through the `deskwatch.panels` entry point group.
-
-## Development
-
-```bash
-pip install -e ".[dev]"
-pytest
-```
 
 ## License
 
