@@ -36,6 +36,7 @@ def until(epoch: float, now: float) -> str:
 
 class AgentsPanel(Panel):
     id = "agents"
+    rank = 20
     title = "AI agents"
     refresh_interval = 5.0
 

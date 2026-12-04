@@ -66,7 +66,7 @@ def discover(package: str = "deskwatch.panels") -> dict[str, type[Panel]]:
         else:
             _warn(f"panel plugin '{ep.name}' is not a Panel subclass")
 
-    return panels
+    return dict(sorted(panels.items(), key=lambda kv: (kv[1].rank, kv[0])))
 
 
 def _entry_points():

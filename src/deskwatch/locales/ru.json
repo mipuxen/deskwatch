@@ -28,5 +28,19 @@
   "agents.summary": "найдено: {count}",
   "agents.summary_active": ", активны: {names}",
   "agents.status_idle": "нет активности за 24 ч",
-  "agents.status_label": "ИИ"
+  "agents.status_label": "ИИ",
+  "panel.git.title": "Git-репозитории",
+  "git.none": "git-репозитории не найдены в {where}",
+  "git.none_short": "нет репозиториев",
+  "git.no_git": "git не установлен",
+  "git.changed": "{n} изменено",
+  "git.new": "{n} новых",
+  "git.conflicts": "{n} конфликтов",
+  "git.clean": "чисто",
+  "git.repos": "репо",
+  "git.dirty": "с изменениями",
+  "git.more": "… и ещё {count}",
+  "git.summary": "{count} репо, {dirty} с изменениями",
+  "git.status_label": "GIT",
+  "git.footer": "Только чтение, только локально. Ищем в: {where}"
 }
