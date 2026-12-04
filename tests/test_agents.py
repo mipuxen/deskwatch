@@ -87,3 +87,13 @@ def test_panel_renders_without_data():
     assert p.render(data, 80, 12) is not None
     assert isinstance(p.summary(data), str)
     assert short(950) == "950" and short(12300) == "12.3k" and short(4_500_000) == "4.5M"
+
+
+def test_idle_agent_reports_what_it_scanned(tmp_path):
+    (tmp_path / "old.jsonl").write_text(json.dumps(claude_line(1, 5, offset=30 * 86400)) + "\n")
+    import os
+
+    old = time.time() - 30 * 86400
+    os.utime(tmp_path / "old.jsonl", (old, old))
+    (a,) = reader_for(tmp_path).read()
+    assert a.detected and a.files == 0 and a.tokens_7d == 0 and a.where

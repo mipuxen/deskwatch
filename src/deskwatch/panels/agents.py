@@ -61,6 +61,13 @@ class AgentsPanel(Panel):
             head.append("● " if active else "○ ", style=theme.GOOD if active else theme.MUTED)
             head.append(sanitize(a.name), style=theme.TEXT)
             rows.append(head)
+            if a.tokens_7d == 0:
+                if a.files:
+                    hint = f"no token usage found in {a.files} recent log file(s)"
+                else:
+                    hint = f"no activity in the last 7 days ({a.where})"
+                rows.append(Text(f"    {hint}", style=theme.MUTED))
+                continue
             usage = Text("    ")
             for label, value in (("5h", a.tokens_5h), ("24h", a.tokens_24h), ("7d", a.tokens_7d)):
                 usage.append(f"{label} ", style=theme.MUTED)

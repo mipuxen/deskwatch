@@ -227,6 +227,8 @@ class AgentUsage:
     last_event: float = 0.0
     limits: list[Limit] = field(default_factory=list)
     limits_note: str = ""
+    files: int = 0  # recent log files that were scanned
+    where: str = ""  # first log folder, shown as a hint when there is no usage
 
 
 class UsageReader:
@@ -245,7 +247,14 @@ class UsageReader:
         for src in self.sources:
             roots = src.roots()
             files = find_files(roots, src.suffix, since)
-            usage = AgentUsage(src.id, src.name, any(r.is_dir() for r in roots), limits_note=src.limits_note)
+            usage = AgentUsage(
+                src.id,
+                src.name,
+                any(r.is_dir() for r in roots),
+                limits_note=src.limits_note,
+                files=len(files),
+                where=_tilde(roots[0]) if roots else "",
+            )
             best_limit_at = 0.0
             for path, st in files:
                 alive.add(path)
@@ -323,6 +332,14 @@ class UsageReader:
                 lim = src.limits(obj, now)
                 if lim:
                     fs.limits, fs.limits_at = lim, parse_ts(obj.get("timestamp")) or now
+
+
+def _tilde(path: Path) -> str:
+    """Show a path with ~ for the home folder."""
+    try:
+        return "~/" + str(path.relative_to(Path.home()))
+    except ValueError:
+        return str(path)
 
 
 def _add(fs: FileState, ts: float, tokens: int) -> None:
