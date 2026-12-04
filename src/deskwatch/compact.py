@@ -27,7 +27,7 @@ def warm_up(workers: dict[str, PanelWorker]) -> None:
         w.collect_once()
 
 
-def _status_text(worker: PanelWorker) -> Text:
+def status_text(worker: PanelWorker) -> Text:
     snap = worker.snapshot
     if snap.data is None:
         return Text(snap.error or "loading…", style=theme.MUTED)
@@ -42,7 +42,7 @@ def _status_text(worker: PanelWorker) -> Text:
 
 def status_line(workers: dict[str, PanelWorker]) -> str:
     """Plain one-line status without colors, for tmux and shell prompts."""
-    parts = [_status_text(w).plain for w in workers.values()]
+    parts = [status_text(w).plain for w in workers.values()]
     return SEPARATOR.join(p for p in parts if p)
 
 
@@ -50,7 +50,7 @@ def strip(workers: dict[str, PanelWorker], width: int) -> RenderableType:
     """One colored row per panel, cut to the terminal width."""
     rows = []
     for w in workers.values():
-        row = _status_text(w)
+        row = status_text(w)
         row.truncate(width, overflow="ellipsis")
         rows.append(row)
     return Group(*rows)
