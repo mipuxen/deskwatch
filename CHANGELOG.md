@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- GitHub Actions CI, ruff linting, contributing guide, security policy, and issue and pull request templates.
+
+## [0.1.0]
+
+First public version.
+
+### Added
+
+- Terminal dashboard with a summary row on top and compact panels that only take the room they need.
+- `system` panel: CPU (also per core), memory, disk, load and uptime.
+- `agents` panel: token usage (5h, 24h, 7d) for Claude Code, Codex CLI and Gemini CLI, and Codex rate limits, read from local logs only.
+- `git` panel: branch, changes, ahead/behind and last commit of repos in your code folders. Read-only and offline.
+  Choose folders with `--git-path`, `DESKWATCH_REPOS` or `~/.config/deskwatch/repos`.
+- `servers` panel: listening TCP ports and the process that owns them, with ports reachable from other machines marked as exposed.
+- Collapse, enlarge and hide panels with the mouse or the keyboard.
+- `deskwatch status` (one line, for tmux or a prompt) and `deskwatch --compact` (small live strip).
+- `--demo`, `--once`, `--list`, `--panels` and `--width` options.
+- Interface languages: English, Uzbek, Russian and Korean, as validated data packs (`--lang`, `l` key).
+- One-command installer for macOS and Linux, and plugin discovery for new panels.
+
+[Unreleased]: https://github.com/mipuxen/deskwatch/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/mipuxen/deskwatch/releases/tag/v0.1.0
