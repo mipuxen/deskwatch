@@ -145,3 +145,18 @@ def test_old_python_gets_a_helpful_message():
     with pytest.raises(SystemExit) as exc:
         deskwatch.check_python((3, 8, 6))
     assert "3.9" in str(exc.value) and "3.8.6" in str(exc.value)
+
+
+def test_mouse_support_detection():
+    from deskwatch.terminal import mouse_supported
+
+    assert mouse_supported({"TERM_PROGRAM": "iTerm.app"})
+    assert not mouse_supported({"TERM_PROGRAM": "Apple_Terminal"})
+
+
+def test_duplicate_panel_names_are_ignored():
+    out = subprocess.run(
+        [sys.executable, "-m", "deskwatch", "--once", "--panels", "system,system"],
+        capture_output=True, text=True, timeout=30,
+    )
+    assert out.returncode == 0 and out.stdout.count("System") == 1

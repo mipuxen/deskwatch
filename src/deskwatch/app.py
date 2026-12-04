@@ -19,7 +19,7 @@ from deskwatch import compact
 from deskwatch.layout import DashState, compose, hit_test
 from deskwatch.panel import PanelWorker
 from deskwatch.registry import discover
-from deskwatch.terminal import Terminal
+from deskwatch.terminal import Terminal, mouse_supported
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -53,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.panels:
-        wanted = [x.strip() for x in args.panels.split(",") if x.strip()]
+        wanted = list(dict.fromkeys(x.strip() for x in args.panels.split(",") if x.strip()))
         unknown = [x for x in wanted if x not in available]
         if unknown:
             print(f"deskwatch: unknown panel(s): {', '.join(unknown)}", file=sys.stderr)
@@ -66,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     workers = {pid: PanelWorker(available[pid]()) for pid in wanted}
-    state = DashState(order=wanted)
+    state = DashState(order=wanted, mouse=mouse_supported())
     console = Console()
 
     if args.command == "status":
