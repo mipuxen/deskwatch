@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "deskwatch"
+version = "0.1.0"
+description = "One terminal dashboard for your AI agents, git repos, servers and system stats."
+license = "MIT"
+requires-python = ">=3.11"
+authors = [{ name = "Khoshimov Shukhratbek" }]
+keywords = ["terminal", "dashboard", "rich", "tui", "monitoring"]
+classifiers = [
+    "Environment :: Console",
+    "Programming Language :: Python :: 3",
+    "Topic :: System :: Monitoring",
+]
+dependencies = ["rich>=13.0"]
+
+[project.optional-dependencies]
+# EN: psutil gives full system stats on macOS and Windows. Optional.
+# UZ: psutil macOS va Windowsda to'liq tizim statistikasini beradi. Ixtiyoriy.
+full = ["psutil>=5.9"]
+dev = ["pytest>=7.0"]
+
+[project.urls]
+Homepage = "https://github.com/mipuxen/deskwatch"
+Issues = "https://github.com/mipuxen/deskwatch/issues"
+
+[project.scripts]
+deskwatch = "deskwatch.app:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/deskwatch"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
