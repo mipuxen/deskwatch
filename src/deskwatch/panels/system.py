@@ -242,6 +242,10 @@ def _core_rows(cores: list[float], width: int, max_rows: int) -> list[Text]:
     return rows
 
 
+# One colour per history chart, so a chart reads as one clean shape.
+_SERIES = (theme.ACCENT, theme.VIOLET)
+
+
 def _history_rows(charts: list, width: int, spare: int) -> list[Text]:
     """CPU and memory history, side by side on wide panels, else stacked."""
     if not charts:
@@ -260,7 +264,7 @@ def _history_rows(charts: list, width: int, spare: int) -> list[Text]:
             if i == 0:
                 head.append("   ")
         rows.append(head)
-        bodies = [area_chart(h, w, chart_h, smooth=True, soft_body=True) for _, h in charts]
+        bodies = [area_chart(h, w, chart_h, color=_SERIES[i % 2], smooth=True, soft_body=True) for i, (_, h) in enumerate(charts)]
         for left, right in zip(*bodies):
             row = left.copy()
             row.append("   ")
@@ -270,10 +274,10 @@ def _history_rows(charts: list, width: int, spare: int) -> list[Text]:
     chart_h = (spare - 2 * len(charts)) // len(charts)
     if chart_h < 2:
         return []
-    for name, hist in charts:
+    for i, (name, hist) in enumerate(charts):
         rows.append(Text(""))
         rows.append(Text(name, style=theme.MUTED))
-        rows.extend(area_chart(hist, width, chart_h, smooth=True, soft_body=True))
+        rows.extend(area_chart(hist, width, chart_h, color=_SERIES[i % 2], smooth=True, soft_body=True))
     return rows
 
 
