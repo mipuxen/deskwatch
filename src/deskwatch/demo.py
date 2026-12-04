@@ -11,6 +11,7 @@ from deskwatch.panel import Panel
 from deskwatch.panels._agent_sources import AgentUsage, Limit
 from deskwatch.panels.agents import AgentsPanel
 from deskwatch.panels.git import GitData, GitPanel, RepoInfo
+from deskwatch.panels.servers import Listener, ServersData, ServersPanel
 from deskwatch.panels.system import SystemPanel, SystemStats
 
 
@@ -98,4 +99,22 @@ class DemoGitPanel(GitPanel):
         return GitData(repos, "~/code, ~/work")
 
 
-DEMO_PANELS: dict[str, type[Panel]] = {"system": DemoSystemPanel, "agents": DemoAgentsPanel, "git": DemoGitPanel}
+class DemoServersPanel(ServersPanel):
+    """Servers panel with made-up listeners: nothing is read from this machine."""
+
+    def collect(self) -> ServersData:
+        return ServersData([
+            Listener(22, "0.0.0.0", "sshd"),
+            Listener(3000, "127.0.0.1", "node"),
+            Listener(5432, "127.0.0.1", "postgres"),
+            Listener(6379, "127.0.0.1", "redis-server"),
+            Listener(8080, "0.0.0.0", "python3"),
+        ])
+
+
+DEMO_PANELS: dict[str, type[Panel]] = {
+    "system": DemoSystemPanel,
+    "agents": DemoAgentsPanel,
+    "git": DemoGitPanel,
+    "servers": DemoServersPanel,
+}

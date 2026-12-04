@@ -28,7 +28,7 @@
   "agents.summary": "{count} detected",
   "agents.summary_active": ", active: {names}",
   "agents.status_idle": "no activity in 24h",
-  "agents.status_label": "AI",
+  "agents.status_label": "AI 24h",
   "panel.git.title": "Git repos",
   "git.none": "no git repositories found in {where}",
   "git.none_short": "no repos",
@@ -42,5 +42,18 @@
   "git.more": "… and {count} more",
   "git.summary": "{count} repos, {dirty} with changes",
   "git.status_label": "GIT",
-  "git.footer": "Read-only, local only. Looking in: {where}"
+  "git.footer": "Read-only, local only. Looking in: {where}",
+  "panel.servers.title": "Servers",
+  "servers.none": "nothing is listening on a TCP port",
+  "servers.unavailable": "cannot read the list of open ports here",
+  "servers.open": "ports open",
+  "servers.exposed": "exposed",
+  "servers.exposed_label": "exposed",
+  "servers.local_label": "local",
+  "servers.unknown_owner": "unknown (other user)",
+  "servers.more": "… and {count} more",
+  "servers.summary": "{count} ports open, {exposed} exposed",
+  "servers.status_label": "PORTS",
+  "servers.footer": "Read-only, local only. exposed = reachable from other machines.",
+  "servers.footer_hidden": "exposed = reachable from other machines. Other users' processes are hidden."
 }

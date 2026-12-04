@@ -28,7 +28,7 @@
   "agents.summary": "найдено: {count}",
   "agents.summary_active": ", активны: {names}",
   "agents.status_idle": "нет активности за 24 ч",
-  "agents.status_label": "ИИ",
+  "agents.status_label": "ИИ 24ч",
   "panel.git.title": "Git-репозитории",
   "git.none": "git-репозитории не найдены в {where}",
   "git.none_short": "нет репозиториев",
@@ -42,5 +42,18 @@
   "git.more": "… и ещё {count}",
   "git.summary": "{count} репо, {dirty} с изменениями",
   "git.status_label": "GIT",
-  "git.footer": "Только чтение, только локально. Ищем в: {where}"
+  "git.footer": "Только чтение, только локально. Ищем в: {where}",
+  "panel.servers.title": "Серверы",
+  "servers.none": "ни один TCP-порт не слушается",
+  "servers.unavailable": "здесь нельзя прочитать список открытых портов",
+  "servers.open": "портов открыто",
+  "servers.exposed": "доступно из сети",
+  "servers.exposed_label": "из сети",
+  "servers.local_label": "локально",
+  "servers.unknown_owner": "неизвестно (другой пользователь)",
+  "servers.more": "… и ещё {count}",
+  "servers.summary": "открыто портов: {count}, из сети доступно: {exposed}",
+  "servers.status_label": "ПОРТЫ",
+  "servers.footer": "Только чтение, только локально. из сети = доступно с других компьютеров.",
+  "servers.footer_hidden": "из сети = доступно с других компьютеров. Процессы других пользователей скрыты."
 }
