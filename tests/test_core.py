@@ -82,29 +82,31 @@ def test_all_panels_visible_by_default_in_two_columns():
     workers = make(Ok(), Boom())
     text, _ = screen(DashState(order=["ok", "boom"]), workers)
     assert "Ok" in text and "Boom" in text
-    top = text.splitlines()[0]
+    top = next(line for line in text.splitlines() if "╭" in line)
     assert top.count("╭") == 2
 
 
 def test_narrow_terminal_uses_one_column():
     workers = make(Ok(), Boom())
     text, _ = screen(DashState(order=["ok", "boom"]), workers, w=60)
-    assert text.splitlines()[0].count("╭") == 1
+    assert next(line for line in text.splitlines() if "╭" in line).count("╭") == 1
 
 
 def test_click_icons():
     workers = make(Ok(), Boom())
     state = DashState(order=["ok", "boom"])
     _, hits = screen(state, workers)
-    top = screen(state, workers)[0].splitlines()[0]
+    lines = screen(state, workers)[0].splitlines()
+    top = next(line for line in lines if "╭" in line)
+    y = lines.index(top)
     x = top.index("▾")  # first panel's collapse icon
-    hit = hit_test(hits, x, 0)
+    hit = hit_test(hits, x, y)
     assert (hit.action, hit.panel_id) == ("collapse", "ok")
     state.apply(hit.action, hit.panel_id)
     text, _ = screen(state, workers)
     assert "sum" in text and "▸" in text
     x = top.index("□")
-    hit = hit_test(hits, x, 0)
+    hit = hit_test(hits, x, y)
     state.apply(hit.action, hit.panel_id)
     assert state.visible() == ["ok"]
 
@@ -160,3 +162,15 @@ def test_duplicate_panel_names_are_ignored():
         capture_output=True, text=True, timeout=30,
     )
     assert out.returncode == 0 and out.stdout.count("System") == 1
+
+
+def test_summary_row_on_tall_screens_only_and_panels_stay_compact():
+    workers = make(Ok(), Boom())
+    state = DashState(order=["ok", "boom"])
+    tall, hits = screen(state, workers, h=30)
+    short, _ = screen(state, workers, h=10)
+    assert "─" * 20 in tall.splitlines()[1] and "─" * 20 not in short.splitlines()[1]
+    # panels do not stretch over the whole height; clicks land on the shifted rows
+    frame_rows = [i for i, line in enumerate(tall.splitlines()) if "╭" in line]
+    assert frame_rows == [2] and all(h.y >= 2 for h in hits if h.action == "collapse")
+    assert sum("│" in line for line in tall.splitlines()) < 20

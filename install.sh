@@ -28,10 +28,10 @@ done
 
 if command -v pipx >/dev/null 2>&1; then
   say "Installing with pipx..."
-  pipx install --force "$SPEC"
+  pipx install --force --pip-args="--no-cache-dir" "$SPEC"
 elif command -v uv >/dev/null 2>&1; then
   say "Installing with uv..."
-  uv tool install --force "$SPEC"
+  uv tool install --force --reinstall "$SPEC"
 else
   say "Installing into a private virtual environment..."
   DIR="${XDG_DATA_HOME:-$HOME/.local/share}/deskwatch"
@@ -39,7 +39,10 @@ else
   "$PY" -m venv "$DIR/venv"
   # Old system pips nag about upgrades; update pip inside the venv first, quietly.
   "$DIR/venv/bin/python" -m pip install --quiet --upgrade pip >/dev/null 2>&1 || true
-  "$DIR/venv/bin/python" -m pip install --quiet --disable-pip-version-check --upgrade "$SPEC"
+  # Remove any old copy first: pip treats a git URL with the same version number as
+  # already installed, so without this a re-run would not pick up new changes.
+  "$DIR/venv/bin/python" -m pip uninstall --quiet --yes deskwatch >/dev/null 2>&1 || true
+  "$DIR/venv/bin/python" -m pip install --quiet --disable-pip-version-check --no-cache-dir "$SPEC"
   mkdir -p "$BIN"
   ln -sf "$DIR/venv/bin/deskwatch" "$BIN/deskwatch"
 fi
