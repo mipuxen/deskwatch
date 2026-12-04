@@ -15,8 +15,7 @@ import time
 from rich.console import Console
 from rich.live import Live
 
-from deskwatch import __version__
-from deskwatch import compact, i18n
+from deskwatch import __version__, compact, i18n
 from deskwatch.layout import DashState, compose, hit_test
 from deskwatch.panel import PanelWorker
 from deskwatch.registry import discover
@@ -36,8 +35,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="`status` prints a one-line summary and exits (for tmux or a shell prompt)",
     )
     p.add_argument("--compact", action="store_true", help="small live strip instead of the full dashboard (Ctrl+C quits)")
-    p.add_argument("--lang", metavar="CODE", help="interface language (en, uz, ru, ko, or a pack you added); default: from the system locale")
-    p.add_argument("--git-path", metavar="DIR", action="append", help="folder with git repos for the git panel (repeat it for more); replaces the default search")
+    p.add_argument(
+        "--lang",
+        metavar="CODE",
+        help="interface language (en, uz, ru, ko, or a pack you added); default: from the system locale",
+    )
+    p.add_argument(
+        "--git-path",
+        metavar="DIR",
+        action="append",
+        help="folder with git repos for the git panel (repeat it for more); replaces the default search",
+    )
     p.add_argument("--demo", action="store_true", help="show made-up data instead of reading this machine")
     p.add_argument("--list", action="store_true", help="list available panels and exit")
     p.add_argument("--panels", metavar="ID,ID", help="show only these panels, in this order")

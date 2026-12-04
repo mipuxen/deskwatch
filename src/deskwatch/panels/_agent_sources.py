@@ -16,10 +16,11 @@ import json
 import os
 import re
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Iterator
+from typing import Callable
 
 HOUR = 3600
 WINDOW_DAYS = 7
@@ -292,7 +293,7 @@ class UsageReader:
             # a limit whose reset time already passed is stale.
             usage.hourly = hourly
             usage.daily = daily
-            usage.limits = [l for l in usage.limits if l.resets_at is None or l.resets_at > now]
+            usage.limits = [lim for lim in usage.limits if lim.resets_at is None or lim.resets_at > now]
             out.append(usage)
         for p in list(self._state):
             if p not in alive:

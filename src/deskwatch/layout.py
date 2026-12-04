@@ -16,8 +16,8 @@ from rich.style import Style
 from rich.text import Text
 
 from deskwatch import theme
-from deskwatch.i18n import t
 from deskwatch.compact import status_text
+from deskwatch.i18n import t
 from deskwatch.panel import PanelWorker, render_body, safe_summary, sanitize
 
 COLLAPSED_HEIGHT = 3
