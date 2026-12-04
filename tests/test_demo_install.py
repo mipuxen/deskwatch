@@ -50,3 +50,10 @@ def test_installer_stops_politely_without_python():
         pytest.skip("no sh")
     out = subprocess.run([sh, str(ROOT / "install.sh")], capture_output=True, text=True, env={"PATH": "/nonexistent"})
     assert out.returncode == 1 and "Python 3.9" in out.stderr
+
+
+def test_installer_path_step_is_idempotent_and_opt_out():
+    text = (ROOT / "install.sh").read_text()
+    # The rc file is only appended to when the line is not there yet, and the user can opt out.
+    assert 'grep -qF "$LINE"' in text
+    assert "DESKWATCH_NO_PATH" in text

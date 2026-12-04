@@ -33,7 +33,7 @@ class DemoSystemPanel(SystemPanel):
 
     @staticmethod
     def _mem(t: float) -> float:
-        return _wave(t, 240, 52, 63)
+        return _wave(t, 150, 44, 68) + _wave(t, 23, 0, 4)
 
     def collect(self) -> SystemStats:
         t = time.time()
@@ -66,7 +66,8 @@ class DemoAgentsPanel(AgentsPanel):
         now = time.time()
 
         def hours(scale: int, seed: float) -> list[int]:
-            return [int(scale * max(0.0, _wave(i, 9, -0.3, 1.0, seed))) for i in range(24)]
+            # Quiet at night, busy in the day, never zero, a little uneven.
+            return [int(scale * (_wave(i, 24, 0.12, 1.0, seed) * 0.8 + _wave(i, 5, 0, 0.35, seed * 2))) for i in range(24)]
 
         def days(scale: int, seed: float) -> list[int]:
             return [int(scale * _wave(i, 4.5, 0.25, 1.0, seed)) for i in range(7)]
