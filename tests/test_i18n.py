@@ -148,4 +148,5 @@ def test_columns_never_run_into_each_other_in_any_language(code):
                 if at != -1 and line[at - 7 : at].strip().isdigit():
                     assert line[at + len(label) : at + len(label) + 2] == "  ", (code, width, line)
         head = text[0] if height >= 14 else ""
-        assert head.count("24") <= 1, (code, head)  # "24h" is said once, not twice
+        unit = i18n.t("agents.per_24h", value="").strip()  # the demo CPU can also read 24%, so count the unit text
+        assert head.count(unit) <= 1, (code, head)  # "24h" is said once, not twice

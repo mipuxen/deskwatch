@@ -71,10 +71,18 @@ def test_read_repo_clean_then_dirty(tmp_path):
 def test_reading_a_repo_does_not_change_it(tmp_path):
     repo = make_repo(tmp_path / "proj")
     (repo / "a.txt").write_text("two")
-    before = sorted((p.name, p.stat().st_mtime_ns) for p in (repo / ".git").iterdir())
+
+    def snapshot():
+        # Files only: some systems touch the modified time of a folder (such as .git/objects) on a plain read.
+        return sorted(
+            (str(p.relative_to(repo)), p.stat().st_size, p.stat().st_mtime_ns)
+            for p in (repo / ".git").rglob("*")
+            if p.is_file()
+        )
+
+    before = snapshot()
     read_repo(repo)
-    after = sorted((p.name, p.stat().st_mtime_ns) for p in (repo / ".git").iterdir())
-    assert before == after  # not even the index is rewritten
+    assert snapshot() == before  # no new files, and not even the index is rewritten
 
 
 @needs_git
