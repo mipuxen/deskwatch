@@ -1,0 +1,135 @@
+"""deskwatch command line entry point and main loop.
+
+Builds the panels, runs one background worker per panel and redraws the
+screen. All input is keyboard and mouse; nothing is written to disk and
+nothing is sent over the network.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+
+from rich.console import Console
+from rich.live import Live
+
+from deskwatch import __version__
+from deskwatch.layout import DashState, compose, hit_test
+from deskwatch.panel import PanelWorker
+from deskwatch.registry import discover
+from deskwatch.terminal import Terminal
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="deskwatch",
+        description="One terminal dashboard for AI agents, git repos, servers and system stats. "
+        "Read-only: nothing is deleted and nothing leaves your machine.",
+    )
+    p.add_argument("--list", action="store_true", help="list available panels and exit")
+    p.add_argument("--panels", metavar="ID,ID", help="show only these panels, in this order")
+    p.add_argument("--once", action="store_true", help="print one snapshot and exit (no live mode)")
+    p.add_argument("--width", type=int, default=100, help="with --once: snapshot width in columns")
+    p.add_argument("--version", action="version", version=f"deskwatch {__version__}")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    available = discover()
+
+    if args.list:
+        for pid, cls in available.items():
+            print(f"{pid}\t{cls.title}")
+        return 0
+
+    if args.panels:
+        wanted = [x.strip() for x in args.panels.split(",") if x.strip()]
+        unknown = [x for x in wanted if x not in available]
+        if unknown:
+            print(f"deskwatch: unknown panel(s): {', '.join(unknown)}", file=sys.stderr)
+            print(f"available: {', '.join(available)}", file=sys.stderr)
+            return 2
+    else:
+        wanted = list(available)
+    if not wanted:
+        print("deskwatch: no panels available", file=sys.stderr)
+        return 1
+
+    workers = {pid: PanelWorker(available[pid]()) for pid in wanted}
+    state = DashState(order=wanted)
+    console = Console()
+
+    if args.once or not Terminal.supported():
+        return _once(args, console, state, workers)
+    return _live(console, state, workers)
+
+
+def _once(args: argparse.Namespace, console: Console, state: DashState, workers: dict[str, PanelWorker]) -> int:
+    for w in workers.values():
+        w.collect_once()
+        time.sleep(0.3)
+        w.collect_once()
+    width = console.width if console.is_terminal else max(40, args.width)
+    height = console.height if console.is_terminal else 14 * (len(workers) // 2 + 1)
+    screen, _ = compose(state, workers, console, width, height)
+    console.print(screen)
+    return 0
+
+
+def _live(console: Console, state: DashState, workers: dict[str, PanelWorker]) -> int:
+    for w in workers.values():
+        w.start()
+    try:
+        with Terminal() as term, Live(console=console, screen=True, auto_refresh=False) as live:
+            last = (0, 0)
+            next_draw = 0.0
+            while True:
+                size = console.size
+                now = time.monotonic()
+                if now >= next_draw or size != last:
+                    screen, hits = compose(state, workers, console, size.width, size.height)
+                    live.update(screen, refresh=True)
+                    last, next_draw = size, now + 0.5
+                for ev in term.read(0.1):
+                    if ev.kind == "key":
+                        if _key(state, ev.key) == "quit":
+                            return 0
+                    else:
+                        hit = hit_test(hits, ev.x, ev.y)
+                        if hit:
+                            state.apply(hit.action, hit.panel_id)
+                    next_draw = 0.0
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        for w in workers.values():
+            w.stop()
+
+
+def _key(state: DashState, key: str) -> str | None:
+    sel = state.selected
+    if key == "q":
+        return "quit"
+    if key in ("tab", "right", "down"):
+        state.move_selection(1)
+    elif key in ("shift-tab", "left", "up"):
+        state.move_selection(-1)
+    elif key == "esc":
+        state.enlarged = None
+    elif key == "a":
+        for pid in list(state.hidden):
+            state.show(pid)
+    elif sel is not None:
+        if key in ("c", " ", "enter"):
+            state.apply("collapse", sel)
+        elif key in ("f", "e"):
+            state.apply("enlarge", sel)
+        elif key == "x":
+            state.apply("hide", sel)
+    return None
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
