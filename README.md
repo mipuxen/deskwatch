@@ -57,7 +57,19 @@ uv tool install git+https://github.com/mipuxen/deskwatch     # uv
 python3 -m venv ~/.deskwatch && ~/.deskwatch/bin/pip install git+https://github.com/mipuxen/deskwatch
 ```
 
-The last one needs no extra tools and works even with an old pip. To update, run the one-line installer again (it replaces the old copy), or `pipx upgrade deskwatch` / `uv tool upgrade deskwatch`.
+The last one needs no extra tools and works even with an old pip.
+
+### Update
+
+Run the same one-line installer again. It replaces the old copy, whichever of the three ways it was installed:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mipuxen/deskwatch/main/install.sh | sh
+deskwatch --version   # shows the version and the folder it runs from
+```
+
+If it finds another, older `deskwatch` on your PATH (for example from an earlier `pip install`), it names it and tells you how to
+remove it. It never deletes it for you.
 
 To remove it: `pipx uninstall deskwatch`, or `uv tool uninstall deskwatch`, or delete `~/.local/share/deskwatch` and `~/.local/bin/deskwatch` if you used the installer's virtual environment.
 
@@ -229,6 +241,7 @@ Each panel runs on its own thread, so a slow or crashing panel only affects its 
 |---|---|
 | `command not found: deskwatch` | Open a new terminal tab. The installer adds `~/.local/bin` to your PATH in `~/.zshrc` (or `~/.bash_profile`/`~/.bashrc`) for you; if your shell is something else it prints the line to add. Set `DESKWATCH_NO_PATH=1` to stop it editing that file. |
 | `File "setup.py" or "setup.cfg" not found` | An old pip is trying an editable install. Use the install command above, or run `python -m pip install --upgrade pip` first. |
+| Still the old version after updating (for example the history charts are back, or no `l language` hint at the bottom) | Another copy comes first on your PATH. Run `which -a deskwatch` to see every copy and `deskwatch --version` to see which one runs. Remove the old one (`python3 -m pip uninstall deskwatch` if it came from pip), then run `hash -r` or open a new terminal. |
 | Clicking icons does nothing | You are probably in macOS Terminal.app. Use the keys (`c`, `f`, `x`, `Tab`). |
 | An agent shows "no activity" | It has no log files from the last 7 days in the folder shown under its name. |
 | The language is wrong | Use `--lang xx`, `DESKWATCH_LANG=xx`, or press `l`. |
@@ -246,7 +259,8 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Upgrade pip first: versions before 21.3 cannot install the project in editable mode.
+Upgrade pip first: versions before 21.3 cannot install the project in editable mode. Check with `which deskwatch`: it should point into `.venv`. If it does
+not, the install failed and your shell is running another copy.
 
 ## License
 

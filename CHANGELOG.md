@@ -8,6 +8,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - GitHub Actions CI, ruff linting, contributing guide, security policy, and issue and pull request templates.
+- `deskwatch --version` also shows the folder and Python it runs from, so you can tell two installs apart.
+- The installer warns about other, older `deskwatch` commands on your PATH and says how to remove them.
+- README: an Update section and a troubleshooting row for an old copy that shadows the new one.
 
 ## [0.1.0]
 
