@@ -94,3 +94,33 @@ def test_no_color_flag_prints_without_color_codes(capsys, monkeypatch):
     out = capsys.readouterr().out
     assert "System" in out
     assert "\x1b[38;" not in out
+
+
+def test_installer_warns_about_other_copies_on_path(tmp_path):
+    # An older deskwatch earlier on PATH would hide the new one; the scan names it.
+    sh = shutil.which("sh")
+    old = tmp_path / "old"
+    new = tmp_path / "new"
+    old.mkdir()
+    new.mkdir()
+    for d in (old, new):
+        exe = d / "deskwatch"
+        exe.write_text("#!/bin/sh\n")
+        exe.chmod(0o755)
+    text = (ROOT / "install.sh").read_text()
+    scan = text[text.index("FOUND_OTHER=0") : text.index('say ""\nsay "Done.')]
+    script = 'say() { printf "%s\\n" "$*"; }\n' + scan
+    env = {"PATH": f"{old}:{new}:/usr/bin:/bin", "TARGET": str(new / "deskwatch")}
+    out = subprocess.run([sh, "-c", f'TARGET="$TARGET"\n{script}'], capture_output=True, text=True, env=env)
+    assert out.returncode == 0
+    assert str(old / "deskwatch") in out.stdout and "runs this one first" in out.stdout
+    assert str(new / "deskwatch") not in out.stdout
+
+
+def test_version_shows_where_it_runs_from(capsys):
+    from deskwatch import __version__
+    from deskwatch.app import main
+
+    assert main(["--version"]) == 0
+    out = capsys.readouterr().out
+    assert f"deskwatch {__version__}" in out and "from " in out

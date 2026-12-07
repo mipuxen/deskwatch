@@ -22,6 +22,16 @@ from deskwatch.registry import discover
 from deskwatch.terminal import Terminal, mouse_supported
 
 
+def version_text() -> str:
+    """Version plus the folder this copy runs from.
+
+    Two installs (for example an old global one and a new venv) can both say
+    the same version; the folder shows which one the shell actually started.
+    """
+    here = os.path.dirname(os.path.abspath(__file__))
+    return f"deskwatch {__version__}\nfrom {here}\npython {sys.version.split()[0]} at {sys.executable}"
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="deskwatch",
@@ -52,12 +62,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--once", action="store_true", help="print one snapshot and exit (no live mode)")
     p.add_argument("--width", type=int, default=100, help="with --once: snapshot width in columns")
     p.add_argument("--no-color", action="store_true", help="no colors, only bold and dim (NO_COLOR does the same)")
-    p.add_argument("--version", action="version", version=f"deskwatch {__version__}")
+    p.add_argument("--version", action="store_true", help="show the version and where this copy is installed")
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.version:
+        print(version_text())
+        return 0
     shown = i18n.setup(args.lang)
     if args.lang and shown != args.lang.strip().lower():
         print(f"deskwatch: unknown language '{args.lang}'. available: {', '.join(i18n.available())}", file=sys.stderr)
