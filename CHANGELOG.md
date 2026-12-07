@@ -5,12 +5,19 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
 ### Added
 
 - GitHub Actions CI, ruff linting, contributing guide, security policy, and issue and pull request templates.
 - `deskwatch --version` also shows the folder and Python it runs from, so you can tell two installs apart.
 - The installer warns about other, older `deskwatch` commands on your PATH and says how to remove them.
 - README: an Update section and a troubleshooting row for an old copy that shadows the new one.
+- `--no-color` option (the `NO_COLOR` environment variable does the same).
+
+### Fixed
+
+- The git panel switches off git's automatic maintenance, so reading a repo never leaves a lock file behind.
 
 ## [0.1.0]
 
@@ -30,5 +37,6 @@ First public version.
 - Interface languages: English, Uzbek, Russian and Korean, as validated data packs (`--lang`, `l` key).
 - One-command installer for macOS and Linux, and plugin discovery for new panels.
 
-[Unreleased]: https://github.com/mipuxen/deskwatch/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/mipuxen/deskwatch/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/mipuxen/deskwatch/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/mipuxen/deskwatch/releases/tag/v0.1.0
