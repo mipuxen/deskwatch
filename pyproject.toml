@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "deskwatch"
-version = "0.1.0"
+version = "0.2.0"
 description = "One terminal dashboard for your AI agents, git repos, servers and system stats."
 readme = "README.md"
 license = "MIT"

@@ -23,6 +23,10 @@ def run(path, *args):
 def make_repo(path: Path) -> Path:
     path.mkdir(parents=True)
     run(path, "init", "-q", "-b", "main")
+    # Recent git starts background maintenance after a commit. It can finish later and leave
+    # .git/objects/maintenance.lock behind, which would look like the panel wrote into the repo.
+    run(path, "config", "maintenance.auto", "false")
+    run(path, "config", "gc.auto", "0")
     (path / "a.txt").write_text("one")
     run(path, "add", "a.txt")
     run(path, "commit", "-q", "-m", "first commit")

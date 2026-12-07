@@ -8,7 +8,9 @@
 # It only writes inside that environment, one symlink in ~/.local/bin, and,
 # if ~/.local/bin is not on your PATH, one line in your shell startup file
 # (it tells you which). Set DESKWATCH_NO_PATH=1 to skip that last step.
-# It never uses sudo and never touches your data.
+# It never uses sudo and never touches your data. If another, older deskwatch
+# is on your PATH (for example from `pip install`), it tells you how to remove
+# it, but it does not delete it for you.
 set -eu
 
 SPEC="${DESKWATCH_SPEC:-git+https://github.com/mipuxen/deskwatch}"
@@ -26,12 +28,18 @@ for candidate in python3 python; do
 done
 [ -n "$PY" ] || die "Python 3.9 or newer is needed. On macOS: brew install python@3.12"
 
+# Where the new `deskwatch` command will live; used below to spot older copies.
+TARGET="$HOME/.local/bin/deskwatch"
+
 if command -v pipx >/dev/null 2>&1; then
   say "Installing with pipx..."
   pipx install --force --pip-args="--no-cache-dir" "$SPEC"
+  if [ -n "${PIPX_BIN_DIR:-}" ]; then TARGET="$PIPX_BIN_DIR/deskwatch"; fi
 elif command -v uv >/dev/null 2>&1; then
   say "Installing with uv..."
   uv tool install --force --reinstall "$SPEC"
+  UV_BIN="$(uv tool dir --bin 2>/dev/null || true)"
+  if [ -n "$UV_BIN" ]; then TARGET="$UV_BIN/deskwatch"; fi
 else
   say "Installing into a private virtual environment..."
   DIR="${XDG_DATA_HOME:-$HOME/.local/share}/deskwatch"
@@ -76,9 +84,44 @@ case ":$PATH:" in
     ;;
 esac
 
+# Look for other `deskwatch` commands on PATH. An old copy that comes first on
+# PATH would keep showing the old version, so name it and say how to remove it.
+FOUND_OTHER=0
+FIRST=""
+OLD_IFS="$IFS"
+IFS=:
+for dir in $PATH; do
+  [ -n "$dir" ] || continue
+  cand="$dir/deskwatch"
+  [ -x "$cand" ] || continue
+  [ -n "$FIRST" ] || FIRST="$cand"
+  [ "$cand" -ef "$TARGET" ] && continue
+  if [ "$FOUND_OTHER" = 0 ]; then
+    say ""
+    say "Note: found another deskwatch that is not the one just installed:"
+    FOUND_OTHER=1
+  fi
+  if [ "$cand" = "$FIRST" ]; then
+    say "  $cand   <- your shell runs this one first, so you would see the old version"
+  else
+    say "  $cand"
+  fi
+done
+IFS="$OLD_IFS"
+
+if [ "$FOUND_OTHER" = 1 ]; then
+  say "It is probably an older install. To remove it (this installer does not delete it for you):"
+  say "  python3 -m pip uninstall deskwatch      # if it came from pip install"
+  say "  deactivate                              # if it is inside an active virtual environment"
+  say "Then open a new terminal and check with:  deskwatch --version"
+fi
+
 say ""
 say "Done. Run:  deskwatch"
 if [ "$NEED_NEW_SHELL" = 1 ]; then
   say "First open a new terminal tab (or run:  exec \$SHELL -l)."
+else
+  # A shell remembers where it found a command; forget it so the new copy is used.
+  say "If you still see an old version, run:  hash -r   (or open a new terminal tab)"
 fi
 say "No agent logs yet? Try:  deskwatch --demo"
