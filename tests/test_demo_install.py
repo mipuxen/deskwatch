@@ -34,7 +34,7 @@ def test_demo_panels_render_everywhere_without_touching_the_machine(monkeypatch)
 def test_demo_flag_on_the_command_line():
     out = subprocess.run([sys.executable, "-m", "deskwatch", "--demo", "status"], capture_output=True, text=True, timeout=30)
     assert out.returncode == 0
-    assert "Codex CLI" in out.stdout and "5h 38%" in out.stdout
+    assert "Codex CLI" in out.stdout and "5h 82%" in out.stdout
 
 
 def test_installer_is_valid_posix_shell():
@@ -65,7 +65,7 @@ def test_installer_reinstalls_instead_of_keeping_an_old_copy():
     assert "pip uninstall" in text and "--no-cache-dir" in text
 
 
-def test_summary_row_fits_all_four_demo_panels_at_140_columns():
+def _summary_row(ids, width):
     import io
 
     from rich.console import Console
@@ -74,13 +74,23 @@ def test_summary_row_fits_all_four_demo_panels_at_140_columns():
     from deskwatch.layout import DashState, compose
     from deskwatch.panel import PanelWorker
 
-    workers = {k: PanelWorker(v()) for k, v in sorted(DEMO_PANELS.items(), key=lambda kv: kv[1].rank)}
+    workers = {k: PanelWorker(DEMO_PANELS[k]()) for k in ids}
     for w in workers.values():
         w.collect_once()
-    console = Console(width=140, height=34, file=io.StringIO())
-    screen, _ = compose(DashState(order=list(workers)), workers, console, 140, 34)
-    head = "".join(seg.text for seg in screen.lines[0])
-    assert all(word in head for word in ("CPU", "AI", "GIT", "PORTS")) and "…" not in head
+    console = Console(width=width, height=40, file=io.StringIO())
+    screen, _ = compose(DashState(order=list(workers)), workers, console, width, 40)
+    return "".join(seg.text for seg in screen.lines[0])
+
+
+def test_summary_row_fits_the_default_demo_panels_at_150_columns():
+    # The GitHub panel is off by default, so it is not in the row.
+    head = _summary_row(["system", "today", "agents", "git", "servers", "processes"], 150)
+    assert all(word in head for word in ("CPU", "TODAY", "AI", "GIT", "PORTS", "⚠ Codex 5h 82%")) and "…" not in head
+
+
+def test_summary_row_fits_every_demo_panel_at_190_columns():
+    head = _summary_row(["system", "today", "agents", "git", "github", "servers", "processes"], 190)
+    assert all(word in head for word in ("CPU", "TODAY", "AI", "GIT", "GH", "PORTS")) and "…" not in head
 
 
 def test_no_color_flag_prints_without_color_codes(capsys, monkeypatch):

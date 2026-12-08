@@ -2,7 +2,7 @@
 
 Builds the panels, runs one background worker per panel and redraws the
 screen. All input is keyboard and mouse; nothing is written to disk and
-nothing is sent over the network.
+nothing is sent over the network (the opt-in GitHub panel is the only exception).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="deskwatch",
         description="One terminal dashboard for AI agents, git repos, servers and system stats. "
-        "Read-only: nothing is deleted and nothing leaves your machine.",
+        "Read-only: nothing is deleted, and nothing leaves your machine unless you turn on --github.",
     )
     p.add_argument(
         "command",
@@ -55,6 +55,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="DIR",
         action="append",
         help="folder with git repos for the git panel (repeat it for more); replaces the default search",
+    )
+    p.add_argument(
+        "--github",
+        action="store_true",
+        help="turn on the GitHub panel: it asks api.github.com for your PRs and reviews (read-only; "
+        "token from GH_TOKEN, GITHUB_TOKEN or `gh auth token`, kept in memory only)",
     )
     p.add_argument("--demo", action="store_true", help="show made-up data instead of reading this machine")
     p.add_argument("--list", action="store_true", help="list available panels and exit")
@@ -77,6 +83,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.git_path:
         os.environ["DESKWATCH_REPOS"] = os.pathsep.join(args.git_path)
+    if args.github:
+        os.environ["DESKWATCH_GITHUB"] = "1"
     available = discover()
 
     if args.list:
