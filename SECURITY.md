@@ -7,7 +7,11 @@ deskwatch is built to be safe to run on any machine:
 - **Read-only.** It reads files and system counters. It never writes, deletes or changes anything. The git panel only runs
   `git status` and `git log`, with optional locks off (not even the index is rewritten) and with the repository's own fsmonitor and hooks
   settings switched off.
-- **Offline.** There is no network code. It does not connect to anything, and the servers panel only reads the system's list of listening sockets.
+- **Offline by default.** Nothing connects to anything, and the servers panel only reads the system's list of listening sockets. The
+  one exception is the GitHub panel, which stays off until you start deskwatch with `--github`. Then it sends one fixed, read-only
+  query to `https://api.github.com/graphql` every 2 minutes and contacts no other host (redirects are refused). Its token comes from
+  `GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token`, is checked to look like a token, is kept in memory only, and never appears on
+  screen or in an error message.
 - **Safe output.** Text that comes from files, processes or repositories is stripped of control characters before it is drawn, so a
   hostile file or branch name cannot inject terminal escape sequences.
 - **Bounded work.** Logs are read incrementally with size caps, symlinks are not followed, git calls have timeouts, and every panel runs on its own thread.

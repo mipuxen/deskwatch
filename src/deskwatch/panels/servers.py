@@ -14,7 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from rich.cells import cell_len, set_cell_size
@@ -24,6 +24,7 @@ from rich.text import Text
 from deskwatch import theme
 from deskwatch.i18n import t
 from deskwatch.panel import Panel, sanitize
+from deskwatch.panels._procs import ProcInfo, ProcSampler, short_bytes
 
 MAX_LISTENERS = 60
 LISTEN_STATE = "0A"  # TCP_LISTEN in /proc/net/tcp
@@ -51,6 +52,7 @@ class Listener:
 class ServersData:
     listeners: list[Listener]
     note: str = ""  # why the list may be incomplete
+    usage: dict[int, ProcInfo] = field(default_factory=dict)  # pid -> CPU and memory of the owner
 
 
 def _hex_ip(hexa: str) -> str:
@@ -193,8 +195,14 @@ class ServersPanel(Panel):
     rank = 40
     refresh_interval = 5.0
 
+    def __init__(self) -> None:
+        self._sampler = ProcSampler()
+
     def collect(self) -> ServersData:
-        return read_listeners()
+        data = read_listeners()
+        pids = {x.pid for x in data.listeners if x.pid}
+        data.usage = {p.pid: p for p in self._sampler.sample(pids)}
+        return data
 
     def summary(self, data: ServersData) -> str:
         exposed = sum(1 for x in data.listeners if x.exposed)
@@ -222,6 +230,8 @@ class ServersPanel(Panel):
         # The label column is as wide as the longest translated label, plus a gap.
         labels = (t("servers.exposed_label"), t("servers.local_label"))
         label_w = max(cell_len(x) for x in labels) + 2
+        # CPU and memory of the owner go on the right when there is room for them.
+        name_w = max(4, min(22, width - 9 - label_w - 14))
         rows = []
         for item in shown:
             row = Text()
@@ -229,7 +239,14 @@ class ServersPanel(Panel):
             row.append(f"{item.port:>5}  ", style=theme.TEXT)
             label = t("servers.exposed_label") if item.exposed else t("servers.local_label")
             row.append(set_cell_size(label, label_w), style=theme.WARN if item.exposed else theme.MUTED)
-            row.append(sanitize(item.process) or t("servers.unknown_owner"), style=theme.ACCENT if item.process else theme.MUTED)
+            name = sanitize(item.process) or t("servers.unknown_owner")
+            use = data.usage.get(item.pid) if item.pid else None
+            if use is not None and width >= 44:
+                row.append(set_cell_size(name, name_w), style=theme.ACCENT)
+                row.append(f"{use.cpu:>5.0f}%", style=theme.usage_color(min(100.0, use.cpu)))
+                row.append(f" {short_bytes(use.rss):>6}", style=theme.MUTED)
+            else:
+                row.append(name, style=theme.ACCENT if item.process else theme.MUTED)
             rows.append(row)
         if len(shown) < len(data.listeners):
             rows.append(Text(t("servers.more", count=len(data.listeners) - len(shown)), style=theme.MUTED))

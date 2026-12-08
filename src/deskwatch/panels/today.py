@@ -1,0 +1,134 @@
+"""Today panel: one line about today's work.
+
+How many commits you made today (in the repos the git panel watches) and
+how many tokens your AI agents used since midnight. Read-only and local:
+it runs `git log` and reads the agents' own log files, nothing else.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from rich.cells import cell_len, set_cell_size
+from rich.console import Group, RenderableType
+from rich.text import Text
+
+from deskwatch import theme
+from deskwatch.i18n import t
+from deskwatch.panel import Panel, sanitize
+from deskwatch.panels._agent_sources import UsageReader, local_midnight
+from deskwatch.panels.agents import short
+from deskwatch.panels.git import SCAN_EVERY, _git, default_roots, find_repos
+
+READ_BUDGET = 3.0  # seconds one refresh may spend on git
+
+
+@dataclass
+class TodayData:
+    commits: int = 0
+    repos: int = 0  # repos with at least one commit today
+    tokens: int = 0
+    by_agent: list[tuple[str, int]] = field(default_factory=list)  # (name, tokens), most first
+    by_repo: list[tuple[str, int]] = field(default_factory=list)  # (repo name, commits), most first
+    git_missing: bool = False
+
+
+def commits_today(path: Path, since: float) -> int:
+    """Your commits on local branches since `since` (your = git's user.email)."""
+    try:
+        email = _git(path, "config", "user.email").strip()
+    except (RuntimeError, OSError, subprocess.TimeoutExpired):
+        email = ""
+    args = ["log", "--branches", "--no-merges", "--fixed-strings", f"--since=@{int(since)}", "--format=%at"]
+    if email:
+        args.append(f"--author=<{email}>")
+    out = _git(path, *args)
+    # --since looks at the commit date; a rebased old commit is not new work, so check the author date too.
+    return sum(1 for line in out.splitlines() if line.strip().isdigit() and int(line) >= since)
+
+
+class TodayPanel(Panel):
+    id = "today"
+    title = "Today"
+    rank = 15
+    refresh_interval = 30.0
+
+    def __init__(self) -> None:
+        self._roots = default_roots()
+        self._paths: list[Path] = []
+        self._scanned = 0.0
+        self._counts: dict[Path, int] = {}
+        # Only today matters here, so the reader looks at one day of logs, not seven.
+        self._reader = UsageReader(days=1)
+
+    def collect(self) -> TodayData:
+        now = time.time()
+        data = TodayData()
+        usage = [a for a in self._reader.read(now) if a.detected and a.tokens_today]
+        usage.sort(key=lambda a: a.tokens_today, reverse=True)
+        data.by_agent = [(a.name, a.tokens_today) for a in usage]
+        data.tokens = sum(n for _, n in data.by_agent)
+
+        if shutil.which("git") is None:
+            data.git_missing = True
+            return data
+        mono = time.monotonic()
+        if mono - self._scanned > SCAN_EVERY or not self._paths:
+            self._paths = find_repos(self._roots)
+            self._scanned = mono
+        since = local_midnight(now)
+        deadline = mono + READ_BUDGET
+        for path in self._paths:
+            if time.monotonic() > deadline:
+                break  # the rest keep their last count until the next refresh
+            try:
+                self._counts[path] = commits_today(path, since)
+            except (RuntimeError, OSError, subprocess.TimeoutExpired):
+                continue
+        self._counts = {p: n for p, n in self._counts.items() if p in self._paths}
+        data.commits = sum(self._counts.values())
+        data.repos = sum(1 for n in self._counts.values() if n)
+        data.by_repo = sorted(((p.name, n) for p, n in self._counts.items() if n), key=lambda x: -x[1])
+        return data
+
+    def summary(self, data: TodayData) -> str:
+        return self.status(data).plain
+
+    def status(self, data: TodayData) -> Text:
+        out = Text(t("today.status_label") + " ", style=theme.MUTED)
+        out.append(f"{data.commits} ", style=theme.TEXT)
+        out.append(t("today.commits"), style=theme.MUTED)
+        out.append(f"  {short(data.tokens)} ", style=theme.TEXT)
+        out.append(t("today.tokens_short"), style=theme.MUTED)
+        return out
+
+    def render(self, data: TodayData, width: int, height: int) -> RenderableType:
+        """One line with the totals; below it, the details when there is room."""
+        line = Text()
+        line.append(f"{data.commits} ", style=theme.ACCENT)
+        if data.git_missing:
+            line.append(t("today.commits") + " (" + t("git.no_git") + ")", style=theme.MUTED)
+        else:
+            line.append(t("today.commits_in", repos=data.repos), style=theme.MUTED)
+        line.append("   ·   ", style=theme.FAINT)
+        line.append(short(data.tokens), style=theme.ACCENT)
+        line.append(" " + t("today.tokens"), style=theme.MUTED)
+        rows = [line]
+        details = [(sanitize(name), str(n), t("today.commits")) for name, n in data.by_repo[:5]]
+        details += [(sanitize(name), short(n), t("today.tokens")) for name, n in data.by_agent]
+        if details and height >= 3:
+            rows.append(Text(""))
+            name_w = min(22, max(cell_len(d[0]) for d in details) + 2)
+            for name, value, unit in details[: height - 2]:
+                row = Text("  " + set_cell_size(name, name_w), style=theme.TEXT)
+                row.append(f"{value:>7} ", style=theme.ACCENT)
+                row.append(unit, style=theme.MUTED)
+                rows.append(row)
+        for row in rows:
+            row.no_wrap = True
+            row.overflow = "ellipsis"
+        return Group(*rows)
