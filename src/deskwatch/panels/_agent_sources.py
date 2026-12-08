@@ -36,6 +36,7 @@ class Limit:
     label: str
     used_percent: float
     resets_at: float | None = None  # epoch seconds
+    budget: bool = False  # True: a token budget the user set, not a limit the agent reported
 
 
 @dataclass
@@ -237,19 +238,22 @@ class AgentUsage:
     daily: list[int] = field(default_factory=list)  # last 7 days (24h slots back from now), oldest first
     files: int = 0  # recent log files that were scanned
     where: str = ""  # first log folder, shown as a hint when there is no usage
+    tokens_today: int = 0  # since local midnight
 
 
 class UsageReader:
     """Keeps per-file state between cycles; `read()` returns fresh totals.
     """
 
-    def __init__(self, sources: list[Source] | None = None) -> None:
+    def __init__(self, sources: list[Source] | None = None, days: int = WINDOW_DAYS) -> None:
         self.sources = sources if sources is not None else SOURCES
+        self.days = max(1, min(WINDOW_DAYS, days))
         self._state: dict[Path, FileState] = {}
 
     def read(self, now: float | None = None) -> list[AgentUsage]:
         now = time.time() if now is None else now
-        since = now - WINDOW_DAYS * 86400
+        since = min(now - self.days * 86400, local_midnight(now))
+        midnight = local_midnight(now)
         out = []
         alive: set[Path] = set()
         for src in self.sources:
@@ -287,6 +291,8 @@ class UsageReader:
                         daily[WINDOW_DAYS - 1 - day_slot] += tok
                     if age < WINDOW_DAYS * 86400:
                         usage.tokens_7d += tok
+                    if hour + HOUR > midnight:  # the hour overlaps today
+                        usage.tokens_today += tok
                 usage.last_event = max(usage.last_event, fs.last_event)
                 if fs.limits and fs.limits_at > best_limit_at:
                     best_limit_at, usage.limits = fs.limits_at, fs.limits
@@ -354,6 +360,12 @@ class UsageReader:
                 lim = src.limits(obj, now)
                 if lim:
                     fs.limits, fs.limits_at = lim, parse_ts(obj.get("timestamp")) or now
+
+
+def local_midnight(now: float) -> float:
+    """Epoch seconds of the start of today in the local time zone."""
+    lt = time.localtime(now)
+    return now - (lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec) - (now % 1)
 
 
 def _tilde(path: Path) -> str:

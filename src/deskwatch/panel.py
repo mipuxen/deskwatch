@@ -74,6 +74,14 @@ class Panel(ABC):
         """
         return self.status(data)
 
+    def alert(self, data: Any) -> str | None:
+        """None, "warn" or "bad" (see `deskwatch.limits`).
+
+        A panel that reports a level gets a yellow or red frame, so a limit
+        that is close stands out even when the panel is collapsed.
+        """
+        return None
+
 
 @dataclass
 class Snapshot:
@@ -162,6 +170,18 @@ def safe_summary(worker: PanelWorker) -> str:
         return worker.panel.summary(snap.data)
     except Exception:  # noqa: BLE001
         return ""
+
+
+def safe_alert(worker: PanelWorker) -> str | None:
+    """The panel's alert level, or None. Never raises."""
+    snap = worker.snapshot
+    if snap.data is None:
+        return None
+    try:
+        value = worker.panel.alert(snap.data)
+    except Exception:  # noqa: BLE001
+        return None
+    return value if value in ("warn", "bad") else None
 
 
 _CONTROL_CHARS = {c: None for c in list(range(0, 32)) + [127] + list(range(128, 160))}

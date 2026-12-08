@@ -18,7 +18,7 @@ from rich.text import Text
 from deskwatch import theme
 from deskwatch.compact import status_text
 from deskwatch.i18n import t
-from deskwatch.panel import PanelWorker, render_body, safe_summary, sanitize
+from deskwatch.panel import PanelWorker, render_body, safe_alert, safe_summary, sanitize
 
 COLLAPSED_HEIGHT = 3
 MIN_HEIGHT = 5
@@ -137,10 +137,20 @@ def frame(
     collapsed: bool,
     enlarged: bool,
     selected: bool,
+    alert: str | None = None,
 ) -> tuple[list[Line], dict[str, tuple[int, int]]]:
     """Draw a bordered frame. Returns lines and icon x-ranges (on row 0).
+
+    `alert` ("warn" or "bad") colours the frame yellow or red and puts a
+    warning sign before the title; the selected frame stays bold.
     """
-    border = Style(color=theme.BORDER_SELECTED, bold=True) if selected else Style(color=theme.BORDER)
+    if alert in ("warn", "bad"):
+        border = Style(color=theme.WARN if alert == "warn" else theme.BAD, bold=selected)
+        title = "⚠ " + title
+    elif selected:
+        border = Style(color=theme.BORDER_SELECTED, bold=True)
+    else:
+        border = Style(color=theme.BORDER)
     c_icon = ICON_COLLAPSE[1 if collapsed else 0]
     e_icon = ICON_ENLARGE[1 if enlarged else 0]
     right = f" {c_icon} {e_icon} {ICON_HIDE} ─╮"
@@ -262,6 +272,7 @@ def compose(
                 collapsed=collapsed,
                 enlarged=state.enlarged == pid,
                 selected=state.selected == pid,
+                alert=safe_alert(worker),
             )
             x = c * cell_w
             for name, (x0, x1) in icons.items():
@@ -295,14 +306,16 @@ def compose(
 
 def _header(console: Console, workers: dict[str, PanelWorker], ids: list[str], width: int) -> list[Line]:
     """The summary row: every visible panel's short status on one line."""
-    text = Text(" ")
-    for pid in ids:
-        part = status_text(workers[pid], brief=True)
-        if not part.plain:
-            continue
-        if len(text.plain) > 1:
-            text.append("   │   ", style=theme.FAINT)
-        text.append_text(part)
+    parts = [p for p in (status_text(workers[pid], brief=True) for pid in ids) if p.plain]
+    # Wide gaps when everything fits, narrow ones when the row is crowded.
+    for gap in ("   │   ", " │ "):
+        text = Text(" ")
+        for i, part in enumerate(parts):
+            if i:
+                text.append(gap, style=theme.FAINT)
+            text.append_text(part)
+        if text.cell_len <= width:
+            break
     text.truncate(width, overflow="ellipsis")
     rule = Text("─" * width, style=theme.FAINT)
     out: list[Line] = []

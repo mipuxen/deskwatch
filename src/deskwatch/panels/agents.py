@@ -11,10 +11,10 @@ from rich.cells import cell_len
 from rich.console import Group, RenderableType
 from rich.text import Text
 
-from deskwatch import theme
+from deskwatch import limits, theme
 from deskwatch.i18n import t
 from deskwatch.panel import Panel, sanitize
-from deskwatch.panels._agent_sources import AgentUsage, UsageReader
+from deskwatch.panels._agent_sources import AgentUsage, Limit, UsageReader
 
 ACTIVE_WITHIN = 300  # seconds since the last event to count an agent as active
 
@@ -45,7 +45,10 @@ class AgentsPanel(Panel):
         self._reader = UsageReader()
 
     def collect(self) -> list[AgentUsage]:
-        return self._reader.read()
+        return add_budgets(self._reader.read())
+
+    def alert(self, data: list[AgentUsage]) -> str | None:
+        return limits.worst(limits.level(lim.used_percent) for a in data for lim in a.limits)
 
     def summary(self, data: list[AgentUsage]) -> str:
         active = [a.name for a in data if a.last_event and time.time() - a.last_event < ACTIVE_WITHIN]
@@ -67,7 +70,8 @@ class AgentsPanel(Panel):
             out.append(f"{sanitize(a.name)} ", style=theme.TEXT)
             out.append(t("agents.per_24h", value=short(a.tokens_24h)), style=theme.MUTED)
             for lim in a.limits:
-                out.append(f" {lim.label} {lim.used_percent:.0f}%", style=theme.usage_color(lim.used_percent))
+                warn = "⚠" if limits.level(lim.used_percent) else ""
+                out.append(f" {warn}{lim.label} {lim.used_percent:.0f}%", style=_limit_color(lim.used_percent))
             shown += 1
         if not shown:
             out.append(t("agents.status_idle"), style=theme.MUTED)
@@ -85,6 +89,9 @@ class AgentsPanel(Panel):
         if active:
             out.append("  ● ", style=theme.GOOD)
             out.append(t("agents.active", count=active), style=theme.MUTED)
+        for name, lim, lvl in near_limits(data):
+            color = theme.BAD if lvl == limits.BAD else theme.WARN
+            out.append(f"  ⚠ {sanitize(name).split(' ')[0]} {lim.label} {lim.used_percent:.0f}%", style=color)
         return out
 
     def render(self, data: list[AgentUsage], width: int, height: int) -> RenderableType:
@@ -112,7 +119,7 @@ class AgentsPanel(Panel):
                 usage.append(f"{short(value):>7}   ", style=theme.TEXT)
             rows.append(usage)
             for lim in a.limits:
-                rows.append(_limit_row(lim.label, lim.used_percent, lim.resets_at, now, width))
+                rows.append(_limit_row(lim, now, width))
             if not a.limits and a.limits_note:
                 rows.append(Text("    " + t("agents.limit_prefix", note=t(a.limits_note)), style=theme.MUTED))
 
@@ -122,18 +129,52 @@ class AgentsPanel(Panel):
         return Group(*_no_wrap(rows))
 
 
-def _limit_row(label: str, pct: float, resets_at: float | None, now: float, width: int) -> Text:
-    pct = max(0.0, min(100.0, pct))
-    reset = "  " + t("agents.resets_in", time=until(resets_at, now)) if resets_at else ""
-    # 4 indent + 6 label + " 100%" = 15 columns; the bar takes what the translated reset text leaves.
-    bar_w = max(6, min(24, width - 15 - cell_len(reset)))
+def add_budgets(data: list[AgentUsage], env=None) -> list[AgentUsage]:
+    """Turn the token budgets the user set (DESKWATCH_<AGENT>_BUDGET_5H/_24H)
+    into limits, for agents that did not report a real limit of their own."""
+    for a in data:
+        if not a.detected or a.limits:
+            continue
+        for window, amount in limits.budgets(a.id, env).items():
+            used = a.tokens_5h if window == "5h" else a.tokens_24h
+            a.limits.append(Limit(window, 100.0 * used / amount, budget=True))
+    return data
+
+
+def near_limits(data: list[AgentUsage]) -> list[tuple[str, Limit, str]]:
+    """(agent name, limit, level) for every limit at or above the warn threshold."""
+    out = []
+    for a in data:
+        for lim in a.limits:
+            lvl = limits.level(lim.used_percent)
+            if lvl:
+                out.append((a.name, lim, lvl))
+    return out
+
+
+def _limit_color(pct: float) -> str:
+    """Red from the bad threshold, yellow from the warn threshold, else green."""
+    lvl = limits.level(pct)
+    return theme.BAD if lvl == limits.BAD else theme.WARN if lvl else theme.GOOD
+
+
+def _limit_row(lim: Limit, now: float, width: int) -> Text:
+    pct = max(0.0, min(100.0, lim.used_percent))
+    if lim.resets_at:
+        note = "  " + t("agents.resets_in", time=until(lim.resets_at, now))
+    elif lim.budget:
+        note = "  " + t("agents.budget")
+    else:
+        note = ""
+    # 4 indent + 6 label + " 100%" = 15 columns; the bar takes what the translated note leaves.
+    bar_w = max(6, min(24, width - 15 - cell_len(note)))
     filled = round(bar_w * pct / 100)
-    row = Text(f"    {label:<6}")
-    row.append("█" * filled, style=theme.usage_color(pct))
+    row = Text(f"    {lim.label:<6}")
+    row.append("█" * filled, style=_limit_color(pct))
     row.append("░" * (bar_w - filled), style=theme.FAINT)
-    row.append(f" {pct:.0f}%")
-    if reset:
-        row.append(reset, style=theme.MUTED)
+    row.append(f" {lim.used_percent:.0f}%", style=_limit_color(pct) if limits.level(pct) else None)
+    if note:
+        row.append(note, style=theme.MUTED)
     return row
 
 
