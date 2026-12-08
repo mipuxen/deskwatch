@@ -5,6 +5,15 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- AI limit warnings: from 80% of a limit (`DESKWATCH_LIMIT_WARN`) the panel frame turns yellow and the summary row names the limit;
+  from 95% it is red. Optional token budgets for agents that do not log their limits (`DESKWATCH_CLAUDE_BUDGET_5H=2M`).
+- `processes` panel: the programs using the most CPU and memory. The servers panel shows each port's CPU and memory too.
+- `today` panel: your commits and AI tokens since midnight, on one line.
+- `github` panel (opt-in with `--github`): your open PRs with CI results and the reviews waiting for you. Read-only, only
+  `api.github.com`, token from `gh auth token` or `GH_TOKEN` and kept in memory only.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added

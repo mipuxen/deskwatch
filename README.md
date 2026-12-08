@@ -2,7 +2,7 @@
 
 <p align="center">
   One terminal dashboard for your AI agents, git repos, servers and system stats.<br>
-  Read-only. Nothing leaves your machine.
+  Read-only. Nothing leaves your machine, unless you turn on the GitHub panel.
 </p>
 
 <p align="center">
@@ -10,7 +10,7 @@
   <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-3776ab">
   <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-green">
   <img alt="Read-only" src="https://img.shields.io/badge/mode-read--only-5fd787">
-  <img alt="No network" src="https://img.shields.io/badge/network-none-5fd7ff">
+  <img alt="No network" src="https://img.shields.io/badge/network-off%20by%20default-5fd7ff">
 </p>
 
 <p align="center">
@@ -29,6 +29,9 @@ A summary row at the top shows the headline numbers of every panel, and the pane
 | `agents` | token usage (5h, 24h, 7d) and limits for Claude Code, Codex CLI and Gemini CLI | ready |
 | `git` | branch, changes, ahead/behind and last commit of the git repos in your code folders (read-only, no network) | ready |
 | `servers` | the TCP ports this machine listens on and which process owns them, with the ones reachable from other machines marked (local, read-only) | ready |
+| `processes` | the programs using the most CPU and memory right now (local, read-only) | ready |
+| `today` | your commits and AI tokens since midnight, on one line (local, read-only) | ready |
+| `github` | your open PRs with CI results and the reviews waiting for you (opt-in with `--github`, read-only) | ready |
 
 ## Install
 
@@ -106,6 +109,7 @@ most other terminals support clicks). The layout is two columns, and one column 
 | `status` | print a one-line summary and exit |
 | `--compact` | small live strip instead of the full dashboard |
 | `--no-color` | no colors, only bold and dim (`NO_COLOR=1` does the same) |
+| `--github` | turn on the GitHub panel (the only panel that uses the network, see below) |
 
 ## Configuration
 
@@ -119,6 +123,10 @@ deskwatch needs no config file. Everything below is optional.
 | `~/.config/deskwatch/lang/xx.json` | a language pack for this machine only |
 | `CLAUDE_CONFIG_DIR`, `CODEX_HOME` | where the agents panel looks for Claude Code and Codex CLI logs |
 | `--panels id,id` | show only these panels, in this order |
+| `DESKWATCH_LIMIT_WARN` | percent from which an AI limit counts as close (default `80`; from `95` it is red) |
+| `DESKWATCH_<AGENT>_BUDGET_5H`, `..._24H` | your own token budget for an agent, for example `DESKWATCH_CLAUDE_BUDGET_5H=2M` |
+| `--github` or `DESKWATCH_GITHUB=1` | turn on the GitHub panel |
+| `GH_TOKEN`, `GITHUB_TOKEN` | token for the GitHub panel; without one it asks `gh auth token` |
 
 The order of the git settings is: `--git-path` or `DESKWATCH_REPOS`, then the config file, then the current folder
 and the common code folders.
@@ -155,6 +163,25 @@ It reads the logs that the agents already keep on your machine: `~/.claude/proje
 - **Codex CLI** writes its rate limits to its logs, so those are shown as bars with the time left until reset.
 - An agent with no logs in the last 7 days says so, and shows which folder it looked in.
 
+**Limit warnings.** When a limit reaches 80%, the panel's frame turns yellow, a `⚠` appears before its title, and the summary row
+says which limit it is (`⚠ Codex 5h 84%`). From 95% it is red. Set `DESKWATCH_LIMIT_WARN=70` to be warned earlier.
+
+Claude Code and Gemini CLI do not log their limits, so you can give them a budget of your own. deskwatch then shows usage against it
+and warns the same way:
+
+```bash
+export DESKWATCH_CLAUDE_BUDGET_5H=2M      # tokens per 5 hours
+export DESKWATCH_GEMINI_BUDGET_24H=500k   # tokens per 24 hours
+```
+
+The numbers are yours to choose; they are an estimate, not your real plan limit.
+
+## About the today panel
+
+One line about today's work: how many commits you made since midnight (in the repos the git panel watches, on local branches, by your
+`user.email`, merges not counted) and how many tokens your AI agents used since midnight. With more room it lists them per repo and per
+agent. It runs only `git config` and `git log`, with the same safety settings as the git panel.
+
 ## About the git panel
 
 It finds git repositories in the folder you start deskwatch from and in common code folders in your home (`code`, `projects`, `dev`,
@@ -186,7 +213,34 @@ It lists the TCP ports your machine is listening on and the process that owns ea
 (`0.0.0.0` or `::`) is marked **exposed**, because other machines on the network can reach it. Ports bound to `127.0.0.1` are **local**.
 
 On Linux it reads `/proc`, and on macOS and Windows it uses psutil (with `lsof` as the macOS fallback). It never connects to anything, and
-processes of other users show as unknown because the system does not let you look inside them.
+processes of other users show as unknown because the system does not let you look inside them. When there is room, each port also shows
+its program's CPU and memory.
+
+## About the processes panel
+
+The programs using the most CPU right now, with their memory, plus the one using the most memory if it is not already listed. It reads
+the process list the system already shows (psutil when it is installed, `/proc` on Linux, `ps` on macOS) and never stops or signals a
+process.
+
+## About the GitHub panel
+
+Your open pull requests with their CI result (`✓` passed, `✗` failed, `●` running), and the pull requests waiting for your review.
+A failing check turns the frame red.
+
+**It is off until you turn it on**, because it is the only panel that uses the network:
+
+```bash
+deskwatch --github          # or: export DESKWATCH_GITHUB=1
+```
+
+When it is on:
+
+- It sends one fixed, read-only query to `https://api.github.com/graphql` every 2 minutes. No other host is contacted, redirects are
+  refused, and nothing on GitHub is ever changed.
+- The token comes from `GH_TOKEN` or `GITHUB_TOKEN`, or else from `gh auth token` if you are signed in to the
+  [GitHub CLI](https://cli.github.com). It is kept in memory only: never written to disk, never shown, never put in an error message.
+- What GitHub sends back is size-capped and stripped of control characters before it is drawn.
+- When GitHub cannot be reached, the panel keeps showing the last answer and says it is offline.
 
 ## Languages
 
@@ -230,7 +284,8 @@ Each panel runs on its own thread, so a slow or crashing panel only affects its 
 ## Privacy and safety
 
 - **Read-only.** It reads files and system counters. It never writes, deletes or changes anything.
-- **Offline.** There is no network code. Nothing is sent anywhere.
+- **Offline by default.** Nothing is sent anywhere. The one exception is the GitHub panel, which stays off until you start
+  deskwatch with `--github`, and then only reads from `api.github.com` (see above).
 - **Safe output.** Text that comes from files or processes is stripped of control characters before it is drawn.
 - **Nothing changes in your repos.** The git panel only runs `git status` and `git log`, with locks and repo-defined commands switched off.
 - **Small footprint.** Logs are read incrementally with size caps, and symlinks are not followed.

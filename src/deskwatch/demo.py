@@ -9,10 +9,14 @@ import time
 
 from deskwatch.panel import Panel
 from deskwatch.panels._agent_sources import AgentUsage, Limit
+from deskwatch.panels._procs import ProcInfo
 from deskwatch.panels.agents import AgentsPanel
 from deskwatch.panels.git import GitData, GitPanel, RepoInfo
+from deskwatch.panels.github import GitHubData, GitHubPanel, PullRequest
+from deskwatch.panels.processes import ProcessesPanel, pick_top
 from deskwatch.panels.servers import Listener, ServersData, ServersPanel
 from deskwatch.panels.system import SystemPanel, SystemStats
+from deskwatch.panels.today import TodayData, TodayPanel
 
 
 def _wave(t: float, period: float, low: float, high: float, phase: float = 0.0) -> float:
@@ -70,7 +74,7 @@ class DemoAgentsPanel(AgentsPanel):
                        limits_note="agents.plan_limit", files=12),
             AgentUsage("codex", "Codex CLI", True, sum(codex_h[-5:]), sum(codex_h), sum(days(700_000, 2.0)),
                        now - 90, hourly=codex_h, daily=days(700_000, 2.0), files=5,
-                       limits=[Limit("5h", 38.0, now + 3 * 3600 + 600), Limit("7d", 12.0, now + 4 * 86400)]),
+                       limits=[Limit("5h", 82.0, now + 3 * 3600 + 600), Limit("7d", 12.0, now + 4 * 86400)]),
             AgentUsage("gemini", "Gemini CLI", True, sum(gemini_h[-5:]), sum(gemini_h), sum(days(300_000, 4.0)),
                        now - 7200, hourly=gemini_h, daily=days(300_000, 4.0),
                        limits_note="agents.plan_limit", files=3),
@@ -108,8 +112,54 @@ class DemoServersPanel(ServersPanel):
             Listener(3000, "127.0.0.1", "node"),
             Listener(5432, "127.0.0.1", "postgres"),
             Listener(6379, "127.0.0.1", "redis-server"),
-            Listener(8080, "0.0.0.0", "python3"),
-        ])
+            Listener(8080, "0.0.0.0", "python3", 4242),
+        ], usage={4242: ProcInfo(4242, "python3", 3.0, 96 * 2**20)})
+
+
+class DemoProcessesPanel(ProcessesPanel):
+    """Processes panel with a made-up process list."""
+
+    def __init__(self) -> None:
+        pass
+
+    def collect(self):
+        t = time.time()
+        mib = 2**20
+        return pick_top([
+            ProcInfo(101, "node", _wave(t, 11, 8, 42), 420 * mib),
+            ProcInfo(102, "postgres", _wave(t, 17, 2, 14, 1.0), 310 * mib),
+            ProcInfo(103, "claude", _wave(t, 9, 4, 28, 2.0), 260 * mib),
+            ProcInfo(104, "Google Chrome", _wave(t, 13, 3, 20, 3.0), 1900 * mib),
+            ProcInfo(105, "python3", _wave(t, 7, 0, 9, 4.0), 96 * mib),
+            ProcInfo(106, "redis-server", 0.4, 12 * mib),
+            ProcInfo(107, "kernel_task", 1.2, 640 * mib),
+        ] + [ProcInfo(200 + i, "idle", 0.0, mib) for i in range(305)])
+
+
+class DemoTodayPanel(TodayPanel):
+    """Today panel with made-up totals."""
+
+    def __init__(self) -> None:
+        pass
+
+    def collect(self) -> TodayData:
+        return TodayData(7, 2, 1_340_000, [("Claude Code", 980_000), ("Codex CLI", 360_000)],
+                         [("deskwatch", 5), ("website", 2)])
+
+
+class DemoGitHubPanel(GitHubPanel):
+    """GitHub panel with made-up PRs: the network is never used in demo mode."""
+
+    def collect(self) -> GitHubData:
+        return GitHubData(
+            "ok", "you", [
+                PullRequest("you/deskwatch", 44, "Add a processes panel", ci="pending"),
+                PullRequest("you/deskwatch", 43, "Warn when an AI limit is close", ci="success"),
+                PullRequest("you/website", 12, "Fix the pricing page on mobile", ci="failure"),
+            ], 3,
+            [PullRequest("team/api-gateway", 87, "Retry upstream calls once", author="sam")], 1,
+            checked_at=time.time(),
+        )
 
 
 DEMO_PANELS: dict[str, type[Panel]] = {
@@ -117,4 +167,7 @@ DEMO_PANELS: dict[str, type[Panel]] = {
     "agents": DemoAgentsPanel,
     "git": DemoGitPanel,
     "servers": DemoServersPanel,
+    "processes": DemoProcessesPanel,
+    "today": DemoTodayPanel,
+    "github": DemoGitHubPanel,
 }
