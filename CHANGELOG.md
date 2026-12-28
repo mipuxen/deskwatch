@@ -21,6 +21,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - The limit bars of one agent have the same width, so they line up.
 - `--once` ends with a newline and leaves out the empty rows and the key help; `--compact --once` prints one strip and exits.
 - Clearer Uzbek and Russian wording; unused chart texts removed from the packs.
+- Git rows narrow the branch and name columns (with an ellipsis) so the changes and the age always fit.
+- A short agents panel drops hints first and keeps the limit that warns in view.
+- The README GIF shows all seven panels.
 
 ## [0.2.0] - 2026-12-07
 
