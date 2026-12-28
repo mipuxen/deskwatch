@@ -140,3 +140,22 @@ def test_limit_bars_of_one_agent_line_up():
     bars = [line for line in cap.get().splitlines() if "░" in line or "█" in line]
     assert len(bars) == 2
     assert len({line.find("%") for line in bars}) == 1  # same bar width, so the percents line up
+
+
+def test_a_short_panel_keeps_the_limit_that_warns_in_view():
+    from rich.console import Console
+
+    from deskwatch.panels._agent_sources import AgentUsage, Limit
+
+    now = time.time()
+    calm = AgentUsage("claude", "Claude Code", True, tokens_5h=5, tokens_24h=5, tokens_7d=5, limits_note="agents.plan_limit")
+    close = AgentUsage("codex", "Codex CLI", True, tokens_5h=5, tokens_24h=5, tokens_7d=5,
+                       limits=[Limit("5h", 91.0, now + 3600)])
+    console = Console(width=60, no_color=True)
+    with console.capture() as cap:
+        console.print(AgentsPanel().render([calm, close], 58, 4))
+    lines = cap.get().splitlines()[:4]  # the frame shows only the first rows
+    assert any("91%" in line for line in lines)
+    with console.capture() as cap:
+        console.print(AgentsPanel().render([calm, close], 58, 30))
+    assert cap.get().index("Claude Code") < cap.get().index("Codex CLI")  # with room, the order stays

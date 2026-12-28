@@ -94,36 +94,43 @@ class AgentsPanel(Panel):
 
     def render(self, data: list[AgentUsage], width: int, height: int) -> RenderableType:
         now = time.time()
-        rows: list[Text] = []
+        # One block of rows per agent. Hints (rows that only explain) can be
+        # dropped when the panel is short, so the limits stay in view.
+        blocks: list[tuple[bool, list[tuple[Text, bool]]]] = []
         for a in data:
+            block: list[tuple[Text, bool]] = []
+            warn = any(limits.level(lim.used_percent) for lim in a.limits)
+            blocks.append((warn, block))
             if not a.detected:
-                rows.append(Text("○ " + t("agents.not_detected", name=sanitize(a.name), where=a.where), style=theme.MUTED))
+                missing = t("agents.not_detected", name=sanitize(a.name), where=a.where)
+                block.append((Text("○ " + missing, style=theme.MUTED), False))
                 continue
             active = a.last_event and now - a.last_event < ACTIVE_WITHIN
             head = Text()
             head.append("● " if active else "○ ", style=theme.GOOD if active else theme.MUTED)
             head.append(sanitize(a.name), style=theme.TEXT)
-            rows.append(head)
+            block.append((head, False))
             if a.tokens_7d == 0:
                 if a.files:
                     hint = t("agents.no_usage", files=a.files)
                 else:
                     hint = t("agents.no_activity", where=a.where)
-                rows.append(Text(f"    {hint}", style=theme.MUTED))
+                block.append((Text(f"    {hint}", style=theme.MUTED), True))
                 continue
             usage = Text("    ")
             for label, value in (("5h", a.tokens_5h), ("24h", a.tokens_24h), ("7d", a.tokens_7d)):
                 usage.append(f"{window_label(label)} ", style=theme.MUTED)
                 usage.append(f"{short(value):>7}   ", style=theme.TEXT)
-            rows.append(usage)
+            block.append((usage, False))
             notes = [_limit_note(lim, now) for lim in a.limits]
             # One label and bar width for all of an agent's limits, so the bars line up.
             label_w = max([6] + [cell_len(window_label(lim.label)) + 1 for lim in a.limits])
             bar_w = _bar_width(width, label_w, max((cell_len(n) for n in notes), default=0))
             for lim, note in zip(a.limits, notes):
-                rows.append(_limit_row(lim, note, label_w, bar_w))
+                block.append((_limit_row(lim, note, label_w, bar_w), False))
             if not a.limits and a.limits_note:
-                rows.append(Text("    " + t("agents.limit_prefix", note=t(a.limits_note)), style=theme.MUTED))
+                block.append((Text("    " + t("agents.limit_prefix", note=t(a.limits_note)), style=theme.MUTED), True))
+        rows = _fit_blocks(blocks, height)
 
         if height - len(rows) >= 3:
             rows.append(Text(""))
@@ -184,6 +191,20 @@ def _limit_row(lim: Limit, note: str, label_w: int, bar_w: int) -> Text:
     if note:
         row.append(note, style=theme.MUTED)
     return row
+
+
+def _fit_blocks(blocks: list[tuple[bool, list[tuple[Text, bool]]]], height: int) -> list[Text]:
+    """Rows of all agents for a panel `height` rows high. When they do not fit,
+    hints are left out first; then agents close to a limit move to the top, so
+    the bars behind a warning are never the part that is cut off."""
+    rows = [row for _, block in blocks for row, _ in block]
+    if len(rows) <= height:
+        return rows
+    rows = [row for _, block in blocks for row, hint in block if not hint]
+    if len(rows) <= height:
+        return rows
+    ordered = [b for b in blocks if b[0]] + [b for b in blocks if not b[0]]
+    return [row for _, block in ordered for row, hint in block if not hint]
 
 
 def _no_wrap(rows: list[Text]) -> list[Text]:
