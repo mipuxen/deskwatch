@@ -30,7 +30,7 @@ deskwatch --demo                         # try it with made-up data
 
 | Path | What it does |
 |---|---|
-| `src/deskwatch/panels/` | One module per panel (`system`, `agents`, `git`, `servers`). Add a panel by adding a file. |
+| `src/deskwatch/panels/` | One module per panel (`system`, `agents`, `today`, `git`, `github`, `servers`, `processes`). Add a panel by adding a file. |
 | `src/deskwatch/panel.py` | The `Panel` base class, the background worker and `sanitize()` |
 | `src/deskwatch/layout.py` | Grid, frames, summary row and click regions (pure functions, easy to test) |
 | `src/deskwatch/app.py` | Command line and the live loop |
@@ -53,7 +53,8 @@ Add the panel's texts to `src/deskwatch/locales/en.json` (and, if you can, the o
 ### Translations
 
 Copy `src/deskwatch/locales/en.json` to `xx.json` (two or three letter code), translate the values and keep the `{placeholders}`.
-Packs are data, never code, and are validated when loaded. Check how it looks with `deskwatch --demo --lang xx` at a narrow and a wide
+Packs are data, never code, and are validated when loaded. A text that depends on a number can have plural forms: add `key#one`, `key#few` or `key#many` next to `key` (the plain
+`key` is the fallback); `i18n.plural_form()` says which form a number takes in your language. Check how it looks with `deskwatch --demo --lang xx` at a narrow and a wide
 terminal; texts are measured, but long translations can still be cut.
 
 ## Pull requests

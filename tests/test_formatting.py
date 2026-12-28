@@ -43,3 +43,22 @@ def test_repo_list_file_ignores_comments_and_blank_lines():
 
 def test_repo_list_file_is_capped():
     assert len(_paths_from("\n".join(f"/p{i}" for i in range(500)))) == 50
+
+
+def test_time_units_follow_the_language():
+    from deskwatch import i18n
+
+    try:
+        i18n.setup("ru")
+        assert until(5 * 3600 + 120, 0) == "5 ч 2 мин"
+        assert ago(0, 15 * 86400) == "2 нед"
+        assert i18n.window("7d") == "7 дн"
+        i18n.setup("uz")
+        assert _duration(90_000) == "1 kun 1 soat"
+        assert ago(0, 10) == "hozir"
+        i18n.setup("ko")
+        assert i18n.window("5h") == "5시간"
+        assert i18n.window("weekly") == "7일"
+        assert i18n.window("monthly") == "monthly"  # unknown labels are shown as they are
+    finally:
+        i18n.setup("en")

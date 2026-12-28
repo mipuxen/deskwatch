@@ -13,6 +13,14 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `today` panel: your commits and AI tokens since midnight, on one line.
 - `github` panel (opt-in with `--github`): your open PRs with CI results and the reviews waiting for you. Read-only, only
   `api.github.com`, token from `gh auth token` or `GH_TOKEN` and kept in memory only.
+- Plural forms in language packs (`key#one`, `key#few`, `key#many`): "1 conflict", "2 коммита".
+
+### Fixed
+
+- Time units (`5h`, `3d`, `2w`, `now`) are translated in every language instead of always showing English.
+- The limit bars of one agent have the same width, so they line up.
+- `--once` ends with a newline and leaves out the empty rows and the key help; `--compact --once` prints one strip and exits.
+- Clearer Uzbek and Russian wording; unused chart texts removed from the packs.
 
 ## [0.2.0] - 2026-12-07
 

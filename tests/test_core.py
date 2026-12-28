@@ -193,3 +193,14 @@ def test_system_panel_shows_per_core_bars_when_the_room_it_asked_for_is_given():
     # given exactly the natural height, it draws the same thing: no fallback to the strip
     assert len(lines(natural)) == natural
     assert not any("cores" in "".join(s.text for s in line) for line in lines(natural))
+
+
+def test_once_snapshot_ends_cleanly():
+    out = subprocess.run(
+        [sys.executable, "-m", "deskwatch", "--demo", "--once", "--width", "120", "--no-color"],
+        capture_output=True, text=True, timeout=30,
+    )
+    lines = out.stdout.rstrip("\n").splitlines()
+    assert out.stdout.endswith("\n")  # the shell prompt starts on its own line
+    assert lines[-1].strip()  # no empty rows under the panels
+    assert "q quit" not in out.stdout  # keys do nothing in a snapshot

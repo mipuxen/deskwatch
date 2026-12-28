@@ -123,3 +123,20 @@ def test_streamed_message_counts_once_with_its_largest_usage(tmp_path):
     with f.open("a") as fh:
         fh.write(json.dumps(line(120)) + "\n")
     assert r.read()[0].tokens_5h == 120
+
+
+def test_limit_bars_of_one_agent_line_up():
+    from rich.console import Console
+
+    from deskwatch.panels._agent_sources import AgentUsage, Limit
+
+    now = time.time()
+    agent = AgentUsage(id="codex", name="Codex CLI", where="~/.codex", detected=True)
+    agent.tokens_5h = agent.tokens_24h = agent.tokens_7d = 1000
+    agent.limits = [Limit("5h", 82.0, now + 3 * 3600), Limit("7d", 5.0, now + 3 * 86400 + 23 * 3600)]
+    console = Console(width=58, no_color=True)
+    with console.capture() as cap:
+        console.print(AgentsPanel().render([agent], 56, 20))
+    bars = [line for line in cap.get().splitlines() if "░" in line or "█" in line]
+    assert len(bars) == 2
+    assert len({line.find("%") for line in bars}) == 1  # same bar width, so the percents line up

@@ -18,7 +18,7 @@ from rich.text import Text
 
 from deskwatch import theme
 from deskwatch.charts import sparkline
-from deskwatch.i18n import t
+from deskwatch.i18n import span, t
 from deskwatch.panel import Panel
 
 try:  # optional dependency
@@ -232,11 +232,7 @@ def _gib(n: float) -> str:
 
 
 def _duration(seconds: float) -> str:
-    seconds = int(seconds)
-    d, rem = divmod(seconds, 86400)
-    h, rem = divmod(rem, 3600)
-    m = rem // 60
-    return f"{d}d {h}h" if d else f"{h}h {m}m"
+    return span(seconds)
 
 
 def _bar(label: str, pct: float, text: str, width: int) -> Text:
