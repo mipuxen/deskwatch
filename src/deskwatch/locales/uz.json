@@ -23,7 +23,7 @@
   "agents.now": "hozir",
   "agents.ago_7d": "7 kun oldin",
   "agents.today": "bugun",
-  "agents.resets_in": "{time} dan keyin tiklanadi",
+  "agents.resets_in": "tiklanishgacha {time}",
   "agents.footer": "Faqat lokal loglar. Hech narsa kompyuterdan chiqmaydi.",
   "agents.summary": "{count} ta topildi",
   "agents.summary_active": ", faol: {names}",
@@ -57,8 +57,8 @@
   "servers.footer": "Faqat o'qiydi, faqat mahalliy. tarmoqqa ochiq = boshqa kompyuterlardan ulanish mumkin.",
   "servers.footer_hidden": "tarmoqqa ochiq = boshqa kompyuterlardan ulanish mumkin. Boshqa foydalanuvchilar jarayonlari yashirin.",
   "agents.active": "{count} faol",
-  "agents.brief_total": "{value}/24s",
-  "agents.per_24h": "{value}/24s",
+  "agents.brief_total": "{value}/24 soat",
+  "agents.per_24h": "{value}/24 soat",
   "system.cores": "yadrolar",
   "agents.budget": "sizning byudjetingiz",
   "panel.processes.title": "Jarayonlar",
@@ -93,5 +93,10 @@
   "github.reviews": "Sizning reviewingizni kutmoqda ({count})",
   "github.none": "yo'q",
   "github.footer": "Faqat o'qish. Faqat api.github.com'ga so'rov boradi; token faqat xotirada.",
-  "today.tokens_short": "token"
+  "today.tokens_short": "token",
+  "time.minutes": "{n} daq",
+  "time.hours": "{n} soat",
+  "time.days": "{n} kun",
+  "time.weeks": "{n} hafta",
+  "time.now": "hozir"
 }

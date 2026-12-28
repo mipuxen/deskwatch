@@ -7,12 +7,13 @@ from __future__ import annotations
 
 import time
 
-from rich.cells import cell_len
+from rich.cells import cell_len, set_cell_size
 from rich.console import Group, RenderableType
 from rich.text import Text
 
 from deskwatch import limits, theme
-from deskwatch.i18n import t
+from deskwatch.i18n import span, t
+from deskwatch.i18n import window as window_label
 from deskwatch.panel import Panel, sanitize
 from deskwatch.panels._agent_sources import AgentUsage, Limit, UsageReader
 
@@ -29,10 +30,7 @@ def short(n: int) -> str:
 
 
 def until(epoch: float, now: float) -> str:
-    secs = max(0, int(epoch - now))
-    d, rem = divmod(secs, 86400)
-    h, rem = divmod(rem, 3600)
-    return f"{d}d {h}h" if d else f"{h}h {rem // 60}m"
+    return span(epoch - now)
 
 
 class AgentsPanel(Panel):
@@ -71,7 +69,7 @@ class AgentsPanel(Panel):
             out.append(t("agents.per_24h", value=short(a.tokens_24h)), style=theme.MUTED)
             for lim in a.limits:
                 warn = "⚠ " if limits.level(lim.used_percent) else ""
-                out.append(f" {warn}{lim.label} {lim.used_percent:.0f}%", style=_limit_color(lim.used_percent))
+                out.append(f" {warn}{window_label(lim.label)} {lim.used_percent:.0f}%", style=_limit_color(lim.used_percent))
             shown += 1
         if not shown:
             out.append(t("agents.status_idle"), style=theme.MUTED)
@@ -91,7 +89,7 @@ class AgentsPanel(Panel):
             out.append(t("agents.active", count=active), style=theme.MUTED)
         for name, lim, lvl in near_limits(data):
             color = theme.BAD if lvl == limits.BAD else theme.WARN
-            out.append(f"  ⚠ {sanitize(name).split(' ')[0]} {lim.label} {lim.used_percent:.0f}%", style=color)
+            out.append(f"  ⚠ {sanitize(name).split(' ')[0]} {window_label(lim.label)} {lim.used_percent:.0f}%", style=color)
         return out
 
     def render(self, data: list[AgentUsage], width: int, height: int) -> RenderableType:
@@ -115,14 +113,15 @@ class AgentsPanel(Panel):
                 continue
             usage = Text("    ")
             for label, value in (("5h", a.tokens_5h), ("24h", a.tokens_24h), ("7d", a.tokens_7d)):
-                usage.append(f"{label} ", style=theme.MUTED)
+                usage.append(f"{window_label(label)} ", style=theme.MUTED)
                 usage.append(f"{short(value):>7}   ", style=theme.TEXT)
             rows.append(usage)
             notes = [_limit_note(lim, now) for lim in a.limits]
-            # One bar width for all of an agent's limits, so the bars line up.
-            bar_w = _bar_width(width, max((cell_len(n) for n in notes), default=0))
+            # One label and bar width for all of an agent's limits, so the bars line up.
+            label_w = max([6] + [cell_len(window_label(lim.label)) + 1 for lim in a.limits])
+            bar_w = _bar_width(width, label_w, max((cell_len(n) for n in notes), default=0))
             for lim, note in zip(a.limits, notes):
-                rows.append(_limit_row(lim, note, bar_w))
+                rows.append(_limit_row(lim, note, label_w, bar_w))
             if not a.limits and a.limits_note:
                 rows.append(Text("    " + t("agents.limit_prefix", note=t(a.limits_note)), style=theme.MUTED))
 
@@ -170,15 +169,15 @@ def _limit_note(lim: Limit, now: float) -> str:
     return ""
 
 
-def _bar_width(width: int, note_len: int) -> int:
-    # 4 indent + 6 label + " 100%" = 15 columns; the bar takes what the translated note leaves.
-    return max(6, min(24, width - 15 - note_len))
+def _bar_width(width: int, label_w: int, note_len: int) -> int:
+    # 4 indent + label + " 100%"; the bar takes what the translated label and note leave.
+    return max(6, min(24, width - 4 - label_w - 5 - note_len))
 
 
-def _limit_row(lim: Limit, note: str, bar_w: int) -> Text:
+def _limit_row(lim: Limit, note: str, label_w: int, bar_w: int) -> Text:
     pct = max(0.0, min(100.0, lim.used_percent))
     filled = round(bar_w * pct / 100)
-    row = Text(f"    {lim.label:<6}")
+    row = Text("    " + set_cell_size(window_label(lim.label), label_w))
     row.append("█" * filled, style=_limit_color(pct))
     row.append("░" * (bar_w - filled), style=theme.FAINT)
     row.append(f" {lim.used_percent:>3.0f}%", style=_limit_color(pct) if limits.level(pct) else None)

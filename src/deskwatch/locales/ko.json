@@ -93,5 +93,10 @@
   "github.reviews": "내 리뷰 대기 ({count})",
   "github.none": "없음",
   "github.footer": "읽기 전용. api.github.com에만 요청하며 토큰은 메모리에만 둡니다.",
-  "today.tokens_short": "토큰"
+  "today.tokens_short": "토큰",
+  "time.minutes": "{n}분",
+  "time.hours": "{n}시간",
+  "time.days": "{n}일",
+  "time.weeks": "{n}주",
+  "time.now": "방금"
 }

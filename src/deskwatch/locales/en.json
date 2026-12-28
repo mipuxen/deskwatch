@@ -102,5 +102,10 @@
   "github.reviews": "Waiting for your review ({count})",
   "github.none": "none",
   "github.footer": "Read-only. Only api.github.com is asked; the token stays in memory.",
-  "today.tokens_short": "tok"
+  "today.tokens_short": "tok",
+  "time.minutes": "{n}m",
+  "time.hours": "{n}h",
+  "time.days": "{n}d",
+  "time.weeks": "{n}w",
+  "time.now": "now"
 }

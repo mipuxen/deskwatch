@@ -206,6 +206,38 @@ def t(key: str, **params: object) -> str:
     return key
 
 
+def span(seconds: float) -> str:
+    """A length of time in two units: "3h 9m", or "2d 5h" from one day up."""
+    secs = max(0, int(seconds))
+    d, rem = divmod(secs, 86400)
+    h, rem = divmod(rem, 3600)
+    if d:
+        return t("time.days", n=d) + " " + t("time.hours", n=h)
+    return t("time.hours", n=h) + " " + t("time.minutes", n=rem // 60)
+
+
+def age(seconds: float) -> str:
+    """How long ago, in the largest whole unit: "now", "5m", "3h", "2d", "2w"."""
+    secs = max(0, int(seconds))
+    for size, key in ((7 * 86400, "time.weeks"), (86400, "time.days"), (3600, "time.hours"), (60, "time.minutes")):
+        if secs >= size:
+            return t(key, n=secs // size)
+    return t("time.now")
+
+
+_WINDOW = re.compile(r"^(\d{1,4})([hd])$")
+
+
+def window(label: str) -> str:
+    """A usage window such as "5h" or "7d" in the current language."""
+    if label == "weekly":
+        label = "7d"
+    m = _WINDOW.match(label)
+    if not m:
+        return label
+    return t("time.hours" if m.group(2) == "h" else "time.days", n=int(m.group(1)))
+
+
 def keys() -> Iterable[str]:
     """The base keys (plural forms are variants of these, not keys of their own)."""
     return [k for k in _BASE if "#" not in k]

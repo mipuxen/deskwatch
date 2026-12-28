@@ -103,5 +103,10 @@
   "github.reviews": "Ждут вашего ревью ({count})",
   "github.none": "нет",
   "github.footer": "Только чтение. Запросы только к api.github.com; токен только в памяти.",
-  "today.tokens_short": "ток."
+  "today.tokens_short": "ток.",
+  "time.minutes": "{n} мин",
+  "time.hours": "{n} ч",
+  "time.days": "{n} дн",
+  "time.weeks": "{n} нед",
+  "time.now": "сейчас"
 }
