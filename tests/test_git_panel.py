@@ -200,3 +200,20 @@ def test_a_slow_repo_cannot_hold_up_the_panel(tmp_path, monkeypatch):
     for _ in range(5):  # a few refreshes read everything, oldest first
         data = panel.collect()
     assert len(data.repos) == 4
+
+
+def test_changes_and_age_fit_in_a_narrow_panel():
+    import time
+
+    from rich.console import Console
+
+    now = time.time()
+    repo = RepoInfo("api-gateway", "/x", branch="fix/timeouts-and-retries", ahead=1, changed=2, conflicts=1,
+                    last_commit=now - 3 * 86400)
+    data = gitmod.GitData(repos=[repo], where="~/code")
+    console = Console(width=56, no_color=True)
+    with console.capture() as cap:
+        console.print(GitPanel().render(data, 56, 4))
+    line = cap.get().splitlines()[0]
+    assert line.rstrip().endswith("3d") and "1 conflict 2 changed" in line
+    assert "fix/" in line and "…" in line  # the branch is cut, with an ellipsis
