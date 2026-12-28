@@ -87,13 +87,13 @@ def test_unsafe_entries_are_dropped():
 def test_user_pack_is_loaded_but_checked(tmp_path):
     folder = tmp_path / "deskwatch" / "lang"
     folder.mkdir(parents=True)
-    (folder / "de.json").write_text(json.dumps({"bar.restore": " zurück: ", "agents.now": "jetzt", "x.unknown": "x"}), encoding="utf-8")
+    (folder / "de.json").write_text(json.dumps({"bar.restore": " zurück: ", "time.now": "jetzt", "x.unknown": "x"}), encoding="utf-8")
     env = {"XDG_CONFIG_HOME": str(tmp_path)}
     assert "de" in i18n.available(env)
-    assert i18n.load("de", env) == {"bar.restore": " zurück: ", "agents.now": "jetzt"}
+    assert i18n.load("de", env) == {"bar.restore": " zurück: ", "time.now": "jetzt"}
     assert i18n.setup("de", env) == "de"
-    assert i18n.t("agents.now") == "jetzt"
-    assert i18n.t("agents.today") == "today"  # missing in the pack: English
+    assert i18n.t("time.now") == "jetzt"
+    assert i18n.t("today.status_label") == "TODAY"  # missing in the pack: English
 
 
 def test_bad_pack_files_are_ignored(tmp_path):
@@ -102,9 +102,9 @@ def test_bad_pack_files_are_ignored(tmp_path):
     env = {"XDG_CONFIG_HOME": str(tmp_path)}
     (folder / "fr.json").write_text("{not json")
     (folder / "it.json").write_text(json.dumps(["list", "not", "dict"]))
-    (folder / "es.json").write_text(json.dumps({"agents.now": "ahora", "pad": "x" * (i18n.MAX_FILE_BYTES + 1)}))
+    (folder / "es.json").write_text(json.dumps({"time.now": "ahora", "pad": "x" * (i18n.MAX_FILE_BYTES + 1)}))
     real = tmp_path / "real.json"
-    real.write_text(json.dumps({"agents.now": "maintenant"}))
+    real.write_text(json.dumps({"time.now": "maintenant"}))
     (folder / "nl.json").symlink_to(real)
     for code in ("fr", "it", "es", "nl"):
         assert i18n.load(code, env) == {}, code
@@ -126,8 +126,8 @@ def test_detection_order():
 
 
 def test_missing_placeholder_value_falls_back():
-    assert i18n.t("agents.peak") == "agents.peak"  # the value is missing: show the key, never crash
-    assert i18n.t("agents.peak", value="9k") == "peak 9k"
+    assert i18n.t("agents.per_24h") == "agents.per_24h"  # the value is missing: show the key, never crash
+    assert i18n.t("agents.per_24h", value="9k") == "9k/24h"
     assert i18n.t("no.such.key") == "no.such.key"
 
 
