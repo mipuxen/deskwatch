@@ -119,6 +119,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.compact:
         compact.warm_up(workers)
+        if args.once or not console.is_terminal:  # a pipe or --once gets one strip, not a loop
+            width = console.width if console.is_terminal else max(40, args.width)
+            console.print(compact.strip(workers, width), crop=False, soft_wrap=True)
+            return 0
         return compact.run_strip(console, workers)
 
     if args.once or not Terminal.supported():
