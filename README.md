@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/demo.gif" width="900" alt="deskwatch showing the System, AI agents, Git repos and Servers panels with demo data, then collapsing and enlarging a panel">
+  <img src="docs/demo.gif" width="900" alt="deskwatch with demo data: the summary row and the System, Today, AI agents, Git repos, GitHub, Servers and Processes panels, then collapsing and enlarging a panel and switching to Uzbek">
 </p>
 
 ## What it is
