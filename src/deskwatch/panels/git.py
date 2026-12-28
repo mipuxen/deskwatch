@@ -257,6 +257,7 @@ class GitPanel(Panel):
         shown = data.repos[:room] if len(data.repos) > room else data.repos
         name_w = min(22, max(len(r.name) for r in shown))
         branch_w = min(18, max(len(r.branch) for r in shown))
+        name_w, branch_w = _fit_columns(shown, name_w, branch_w, width, now)
         rows = [_row(r, name_w, branch_w, width, now) for r in shown]
         if len(shown) < len(data.repos):
             rows.append(Text(t("git.more", count=len(data.repos) - len(shown)), style=theme.MUTED))
@@ -286,20 +287,9 @@ def _row(r: RepoInfo, name_w: int, branch_w: int, width: int, now: float) -> Tex
         return row
     ahead_behind = (f"↑{r.ahead}" if r.ahead else "  ") + " " + (f"↓{r.behind}" if r.behind else "  ")
     row.append(_pad(ahead_behind, 7), style=theme.MUTED)
-    bits = Text()
-    if r.conflicts:
-        bits.append(t("git.conflicts", n=r.conflicts) + " ", style=theme.BAD)
-    if r.changed:
-        bits.append(t("git.changed", n=r.changed) + " ", style=theme.WARN)
-    if r.untracked:
-        bits.append(t("git.new", n=r.untracked) + " ", style=theme.MUTED)
-    if not r.dirty:
-        bits.append(t("git.clean"), style=theme.MUTED)
-    row.append_text(bits)
+    row.append_text(_bits(r))
     used = cell_len(row.plain)
-    tail = ""
-    if r.last_commit:
-        tail = ago(r.last_commit, now)
+    tail = ago(r.last_commit, now) if r.last_commit else ""
     if width - used > 30 and r.subject:
         row.append("  " + tail + "  ", style=theme.MUTED)
         room = width - cell_len(row.plain)
@@ -309,5 +299,42 @@ def _row(r: RepoInfo, name_w: int, branch_w: int, width: int, now: float) -> Tex
     return row
 
 
+def _bits(r: RepoInfo) -> Text:
+    """The changes part of a row: conflicts, changed and new files, or clean."""
+    bits = Text()
+    if r.conflicts:
+        bits.append(t("git.conflicts", n=r.conflicts) + " ", style=theme.BAD)
+    if r.changed:
+        bits.append(t("git.changed", n=r.changed) + " ", style=theme.WARN)
+    if r.untracked:
+        bits.append(t("git.new", n=r.untracked) + " ", style=theme.MUTED)
+    if not r.dirty:
+        bits.append(t("git.clean"), style=theme.MUTED)
+    bits.rstrip()
+    return bits
+
+
+def _fit_columns(repos: list[RepoInfo], name_w: int, branch_w: int, width: int, now: float) -> tuple[int, int]:
+    """Narrow the branch column, then the name column, so that the changes and
+    the age of every row fit. Long names and branches end with an ellipsis."""
+    need = 0
+    for r in repos:
+        if r.error:
+            continue
+        tail = ago(r.last_commit, now) if r.last_commit else ""
+        # dot + 3 gaps + ahead/behind + changes + gap + age
+        need = max(need, 2 + 2 + 2 + 7 + cell_len(_bits(r).plain) + (2 + cell_len(tail) if tail else 0))
+    over = need + name_w + branch_w - width
+    if over > 0:
+        cut = min(over, max(0, branch_w - 5))
+        branch_w, over = branch_w - cut, over - cut
+    if over > 0:
+        name_w -= min(over, max(0, name_w - 6))
+    return name_w, branch_w
+
+
 def _pad(text: str, width: int) -> str:
+    """Fit text to a column, ending a cut text with an ellipsis."""
+    if cell_len(text) > width:
+        return set_cell_size(text, width - 1) + "…" if width > 1 else set_cell_size(text, width)
     return set_cell_size(text, width) if cell_len(text) != width else text

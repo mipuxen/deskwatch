@@ -1,7 +1,8 @@
-<h1 align="center">deskwatch</h1>
+<p align="center">
+  <img src="docs/banner.png" width="900" alt="deskwatch: one terminal dashboard for AI agents, git repos, servers and system stats">
+</p>
 
 <p align="center">
-  One terminal dashboard for your AI agents, git repos, servers and system stats.<br>
   Read-only. Nothing leaves your machine, unless you turn on the GitHub panel.
 </p>
 
@@ -14,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/demo.gif" width="900" alt="deskwatch showing the System, AI agents, Git repos and Servers panels with demo data, then collapsing and enlarging a panel">
+  <img src="docs/demo.gif" width="900" alt="deskwatch with demo data: the summary row and the System, Today, AI agents, Git repos, GitHub, Servers and Processes panels, then collapsing and enlarging a panel and switching to Uzbek">
 </p>
 
 ## What it is
