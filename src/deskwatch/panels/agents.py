@@ -118,8 +118,11 @@ class AgentsPanel(Panel):
                 usage.append(f"{label} ", style=theme.MUTED)
                 usage.append(f"{short(value):>7}   ", style=theme.TEXT)
             rows.append(usage)
-            for lim in a.limits:
-                rows.append(_limit_row(lim, now, width))
+            notes = [_limit_note(lim, now) for lim in a.limits]
+            # One bar width for all of an agent's limits, so the bars line up.
+            bar_w = _bar_width(width, max((cell_len(n) for n in notes), default=0))
+            for lim, note in zip(a.limits, notes):
+                rows.append(_limit_row(lim, note, bar_w))
             if not a.limits and a.limits_note:
                 rows.append(Text("    " + t("agents.limit_prefix", note=t(a.limits_note)), style=theme.MUTED))
 
@@ -158,21 +161,27 @@ def _limit_color(pct: float) -> str:
     return theme.BAD if lvl == limits.BAD else theme.WARN if lvl else theme.GOOD
 
 
-def _limit_row(lim: Limit, now: float, width: int) -> Text:
-    pct = max(0.0, min(100.0, lim.used_percent))
+def _limit_note(lim: Limit, now: float) -> str:
+    """The text after a limit bar: when it resets, or that it is the user's own budget."""
     if lim.resets_at:
-        note = "  " + t("agents.resets_in", time=until(lim.resets_at, now))
-    elif lim.budget:
-        note = "  " + t("agents.budget")
-    else:
-        note = ""
+        return "  " + t("agents.resets_in", time=until(lim.resets_at, now))
+    if lim.budget:
+        return "  " + t("agents.budget")
+    return ""
+
+
+def _bar_width(width: int, note_len: int) -> int:
     # 4 indent + 6 label + " 100%" = 15 columns; the bar takes what the translated note leaves.
-    bar_w = max(6, min(24, width - 15 - cell_len(note)))
+    return max(6, min(24, width - 15 - note_len))
+
+
+def _limit_row(lim: Limit, note: str, bar_w: int) -> Text:
+    pct = max(0.0, min(100.0, lim.used_percent))
     filled = round(bar_w * pct / 100)
     row = Text(f"    {lim.label:<6}")
     row.append("█" * filled, style=_limit_color(pct))
     row.append("░" * (bar_w - filled), style=theme.FAINT)
-    row.append(f" {lim.used_percent:.0f}%", style=_limit_color(pct) if limits.level(pct) else None)
+    row.append(f" {lim.used_percent:>3.0f}%", style=_limit_color(pct) if limits.level(pct) else None)
     if note:
         row.append(note, style=theme.MUTED)
     return row
