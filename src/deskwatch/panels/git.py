@@ -20,7 +20,7 @@ from rich.console import Group, RenderableType
 from rich.text import Text
 
 from deskwatch import theme
-from deskwatch.i18n import t
+from deskwatch.i18n import age, t
 from deskwatch.panel import Panel, sanitize
 
 # Folders (inside the home folder) where code usually lives. The current
@@ -194,11 +194,7 @@ def read_repo(path: Path) -> RepoInfo:
 
 
 def ago(epoch: float, now: float) -> str:
-    secs = max(0, int(now - epoch))
-    for size, unit in ((7 * 86400, "w"), (86400, "d"), (3600, "h"), (60, "m")):
-        if secs >= size:
-            return f"{secs // size}{unit}"
-    return "now"
+    return age(now - epoch)
 
 
 class GitPanel(Panel):
@@ -246,7 +242,7 @@ class GitPanel(Panel):
             return out
         dirty = sum(1 for r in data.repos if r.dirty)
         out.append(f"{len(data.repos)} ", style=theme.TEXT)
-        out.append(t("git.repos"), style=theme.MUTED)
+        out.append(t("git.repos", count=len(data.repos)), style=theme.MUTED)
         out.append("  ")
         out.append(f"{dirty} " + t("git.dirty"), style=theme.WARN if dirty else theme.GOOD)
         return out

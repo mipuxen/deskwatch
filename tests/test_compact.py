@@ -76,3 +76,14 @@ def test_status_command_prints_one_line():
     out = subprocess.run([sys.executable, "-m", "deskwatch", "status", "--panels", "system"], capture_output=True, text=True, timeout=30)
     assert out.returncode == 0
     assert len(out.stdout.strip().splitlines()) == 1 and "CPU" in out.stdout
+
+
+def test_compact_once_prints_one_strip_and_exits():
+    import subprocess
+    import sys
+
+    out = subprocess.run(
+        [sys.executable, "-m", "deskwatch", "--demo", "--compact", "--once", "--no-color"],
+        capture_output=True, text=True, timeout=30,
+    )
+    assert out.returncode == 0 and "CPU" in out.stdout

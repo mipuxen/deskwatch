@@ -29,7 +29,8 @@ def test_every_bundled_pack_is_complete_and_valid():
     base = json.loads((i18n.BUNDLED_DIR / "en.json").read_text(encoding="utf-8"))
     for code in ("uz", "ru", "ko"):
         data = json.loads((i18n.BUNDLED_DIR / f"{code}.json").read_text(encoding="utf-8"))
-        assert set(data) == set(base), f"{code}: keys differ from English"
+        plain = {k for k in data if "#" not in k}
+        assert plain == {k for k in base if "#" not in k}, f"{code}: keys differ from English"
         assert i18n.validate(data, base) == data, f"{code}: has entries that fail the safety checks"
 
 
@@ -40,6 +41,31 @@ def test_every_key_used_in_the_code_exists():
         used |= set(re.findall(r'\bt\(\s*"([a-z_]+\.[a-z_0-9.]+)"', path.read_text(encoding="utf-8")))
     used |= {f"panel.{pid}.title" for pid in DEMO_PANELS}
     assert used and used <= base, used - base
+
+
+def test_plural_rules():
+    assert [i18n.plural_form("en", n) for n in (0, 1, 2, 11)] == ["other", "one", "other", "other"]
+    ru = {n: i18n.plural_form("ru", n) for n in (1, 2, 4, 5, 11, 12, 14, 21, 22, 25, 101, 111)}
+    assert ru == {1: "one", 2: "few", 4: "few", 5: "many", 11: "many", 12: "many", 14: "many",
+                  21: "one", 22: "few", 25: "many", 101: "one", 111: "many"}
+    assert i18n.plural_form("uz", 1) == i18n.plural_form("ko", 5) == "other"
+
+
+def test_plural_forms_are_checked_and_used(tmp_path):
+    base = {"a": "{n} files"}
+    data = {"a": "{n} файлов", "a#one": "{n} файл", "a#few": "{n} файла", "a#lots": "x", "b#one": "x", "a#many": "{m}"}
+    assert i18n.validate(data, base) == {"a": "{n} файлов", "a#one": "{n} файл", "a#few": "{n} файла"}
+    i18n.setup("ru")
+    assert i18n.t("git.conflicts", n=1) == "1 конфликт"
+    assert i18n.t("git.conflicts", n=3) == "3 конфликта"
+    assert i18n.t("git.conflicts", n=7) == "7 конфликтов"
+    assert i18n.t("today.commits", count=22) == "коммита"
+    i18n.setup("en")
+    assert i18n.t("git.conflicts", n=1) == "1 conflict"
+    assert i18n.t("git.conflicts", n=2) == "2 conflicts"
+    i18n.setup("uz")
+    assert i18n.t("git.conflicts", n=1) == "1 to'qnashuv"  # Uzbek keeps the noun as it is
+    assert "#" not in "".join(i18n.keys())
 
 
 def test_unsafe_entries_are_dropped():
@@ -61,13 +87,13 @@ def test_unsafe_entries_are_dropped():
 def test_user_pack_is_loaded_but_checked(tmp_path):
     folder = tmp_path / "deskwatch" / "lang"
     folder.mkdir(parents=True)
-    (folder / "de.json").write_text(json.dumps({"bar.restore": " zurück: ", "agents.now": "jetzt", "x.unknown": "x"}), encoding="utf-8")
+    (folder / "de.json").write_text(json.dumps({"bar.restore": " zurück: ", "time.now": "jetzt", "x.unknown": "x"}), encoding="utf-8")
     env = {"XDG_CONFIG_HOME": str(tmp_path)}
     assert "de" in i18n.available(env)
-    assert i18n.load("de", env) == {"bar.restore": " zurück: ", "agents.now": "jetzt"}
+    assert i18n.load("de", env) == {"bar.restore": " zurück: ", "time.now": "jetzt"}
     assert i18n.setup("de", env) == "de"
-    assert i18n.t("agents.now") == "jetzt"
-    assert i18n.t("agents.today") == "today"  # missing in the pack: English
+    assert i18n.t("time.now") == "jetzt"
+    assert i18n.t("today.status_label") == "TODAY"  # missing in the pack: English
 
 
 def test_bad_pack_files_are_ignored(tmp_path):
@@ -76,9 +102,9 @@ def test_bad_pack_files_are_ignored(tmp_path):
     env = {"XDG_CONFIG_HOME": str(tmp_path)}
     (folder / "fr.json").write_text("{not json")
     (folder / "it.json").write_text(json.dumps(["list", "not", "dict"]))
-    (folder / "es.json").write_text(json.dumps({"agents.now": "ahora", "pad": "x" * (i18n.MAX_FILE_BYTES + 1)}))
+    (folder / "es.json").write_text(json.dumps({"time.now": "ahora", "pad": "x" * (i18n.MAX_FILE_BYTES + 1)}))
     real = tmp_path / "real.json"
-    real.write_text(json.dumps({"agents.now": "maintenant"}))
+    real.write_text(json.dumps({"time.now": "maintenant"}))
     (folder / "nl.json").symlink_to(real)
     for code in ("fr", "it", "es", "nl"):
         assert i18n.load(code, env) == {}, code
@@ -100,8 +126,8 @@ def test_detection_order():
 
 
 def test_missing_placeholder_value_falls_back():
-    assert i18n.t("agents.peak") == "agents.peak"  # the value is missing: show the key, never crash
-    assert i18n.t("agents.peak", value="9k") == "peak 9k"
+    assert i18n.t("agents.per_24h") == "agents.per_24h"  # the value is missing: show the key, never crash
+    assert i18n.t("agents.per_24h", value="9k") == "9k/24h"
     assert i18n.t("no.such.key") == "no.such.key"
 
 

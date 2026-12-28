@@ -16,7 +16,7 @@ from rich.console import Console
 from rich.live import Live
 
 from deskwatch import __version__, compact, i18n
-from deskwatch.layout import DashState, compose, hit_test
+from deskwatch.layout import DashState, Screen, compose, hit_test
 from deskwatch.panel import PanelWorker
 from deskwatch.registry import discover
 from deskwatch.terminal import Terminal, mouse_supported
@@ -119,6 +119,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.compact:
         compact.warm_up(workers)
+        if args.once or not console.is_terminal:  # a pipe or --once gets one strip, not a loop
+            width = console.width if console.is_terminal else max(40, args.width)
+            console.print(compact.strip(workers, width), crop=False, soft_wrap=True)
+            return 0
         return compact.run_strip(console, workers)
 
     if args.once or not Terminal.supported():
@@ -134,7 +138,14 @@ def _once(args: argparse.Namespace, console: Console, state: DashState, workers:
     width = console.width if console.is_terminal else max(40, args.width)
     height = console.height if console.is_terminal else 14 * (len(workers) // 2 + 1)
     screen, _ = compose(state, workers, console, width, height)
-    console.print(screen, crop=False)  # --width may be wider than the console
+    # A snapshot is not a live screen: drop the empty rows under the panels
+    # and the key help (keys do nothing here), and end with a newline so the
+    # shell prompt starts on its own line.
+    lines = screen.lines[:-1]
+    while lines and not "".join(seg.text for seg in lines[-1]).strip():
+        lines.pop()
+    console.print(Screen(lines), crop=False)  # --width may be wider than the console
+    console.line()
     return 0
 
 
