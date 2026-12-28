@@ -1,7 +1,8 @@
-<h1 align="center">deskwatch</h1>
+<p align="center">
+  <img src="docs/banner.png" width="900" alt="deskwatch: one terminal dashboard for AI agents, git repos, servers and system stats">
+</p>
 
 <p align="center">
-  One terminal dashboard for your AI agents, git repos, servers and system stats.<br>
   Read-only. Nothing leaves your machine, unless you turn on the GitHub panel.
 </p>
 
