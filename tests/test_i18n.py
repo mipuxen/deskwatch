@@ -55,6 +55,16 @@ def test_plural_forms_are_checked_and_used(tmp_path):
     base = {"a": "{n} files"}
     data = {"a": "{n} файлов", "a#one": "{n} файл", "a#few": "{n} файла", "a#lots": "x", "b#one": "x", "a#many": "{m}"}
     assert i18n.validate(data, base) == {"a": "{n} файлов", "a#one": "{n} файл", "a#few": "{n} файла"}
+    i18n.setup("ru")
+    assert i18n.t("git.conflicts", n=1) == "1 конфликт"
+    assert i18n.t("git.conflicts", n=3) == "3 конфликта"
+    assert i18n.t("git.conflicts", n=7) == "7 конфликтов"
+    assert i18n.t("today.commits", count=22) == "коммита"
+    i18n.setup("en")
+    assert i18n.t("git.conflicts", n=1) == "1 conflict"
+    assert i18n.t("git.conflicts", n=2) == "2 conflicts"
+    i18n.setup("uz")
+    assert i18n.t("git.conflicts", n=1) == "1 to'qnashuv"  # Uzbek keeps the noun as it is
     assert "#" not in "".join(i18n.keys())
 
 

@@ -70,7 +70,7 @@
   "panel.today.title": "Bugun",
   "today.status_label": "BUGUN",
   "today.commits": "commit",
-  "today.commits_in": "commit, {repos} ta repoda",
+  "today.in_repos": ", {count} ta repoda",
   "today.tokens": "AI token",
   "panel.github.title": "GitHub",
   "github.off": "O'chiq. Bu panel internetdan foydalanadi, shuning uchun siz yoqishingizni kutadi.",

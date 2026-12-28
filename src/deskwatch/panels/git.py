@@ -246,7 +246,7 @@ class GitPanel(Panel):
             return out
         dirty = sum(1 for r in data.repos if r.dirty)
         out.append(f"{len(data.repos)} ", style=theme.TEXT)
-        out.append(t("git.repos"), style=theme.MUTED)
+        out.append(t("git.repos", count=len(data.repos)), style=theme.MUTED)
         out.append("  ")
         out.append(f"{dirty} " + t("git.dirty"), style=theme.WARN if dirty else theme.GOOD)
         return out

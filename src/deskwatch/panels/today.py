@@ -101,7 +101,7 @@ class TodayPanel(Panel):
     def status(self, data: TodayData) -> Text:
         out = Text(t("today.status_label") + " ", style=theme.MUTED)
         out.append(f"{data.commits} ", style=theme.TEXT)
-        out.append(t("today.commits"), style=theme.MUTED)
+        out.append(t("today.commits", count=data.commits), style=theme.MUTED)
         out.append(f"  {short(data.tokens)} ", style=theme.TEXT)
         out.append(t("today.tokens_short"), style=theme.MUTED)
         return out
@@ -111,14 +111,14 @@ class TodayPanel(Panel):
         line = Text()
         line.append(f"{data.commits} ", style=theme.ACCENT)
         if data.git_missing:
-            line.append(t("today.commits") + " (" + t("git.no_git") + ")", style=theme.MUTED)
+            line.append(t("today.commits", count=data.commits) + " (" + t("git.no_git") + ")", style=theme.MUTED)
         else:
-            line.append(t("today.commits_in", repos=data.repos), style=theme.MUTED)
+            line.append(t("today.commits", count=data.commits) + t("today.in_repos", count=data.repos), style=theme.MUTED)
         line.append("   ·   ", style=theme.FAINT)
         line.append(short(data.tokens), style=theme.ACCENT)
         line.append(" " + t("today.tokens"), style=theme.MUTED)
         rows = [line]
-        details = [(sanitize(name), str(n), t("today.commits")) for name, n in data.by_repo[:5]]
+        details = [(sanitize(name), str(n), t("today.commits", count=n)) for name, n in data.by_repo[:5]]
         details += [(sanitize(name), short(n), t("today.tokens")) for name, n in data.by_agent]
         if details and height >= 3:
             rows.append(Text(""))

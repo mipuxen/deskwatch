@@ -272,7 +272,7 @@ class GitHubPanel(Panel):
             return out
         failing = sum(1 for p in data.mine if p.ci == "failure")
         out.append(f"{data.mine_total} ", style=theme.TEXT)
-        out.append(t("github.prs"), style=theme.MUTED)
+        out.append(t("github.prs", count=data.mine_total), style=theme.MUTED)
         if data.reviews_total:
             out.append(f"  {data.reviews_total} ", style=theme.ACCENT)
             out.append(t("github.to_review"), style=theme.MUTED)

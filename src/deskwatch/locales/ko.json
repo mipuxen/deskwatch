@@ -70,7 +70,7 @@
   "panel.today.title": "오늘",
   "today.status_label": "오늘",
   "today.commits": "커밋",
-  "today.commits_in": "커밋 ({repos}개 저장소)",
+  "today.in_repos": " ({count}개 저장소)",
   "today.tokens": "AI 토큰",
   "panel.github.title": "GitHub",
   "github.off": "꺼짐. 이 패널은 네트워크를 쓰므로 직접 켜야 합니다.",
