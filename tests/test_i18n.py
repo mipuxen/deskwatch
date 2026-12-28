@@ -29,7 +29,8 @@ def test_every_bundled_pack_is_complete_and_valid():
     base = json.loads((i18n.BUNDLED_DIR / "en.json").read_text(encoding="utf-8"))
     for code in ("uz", "ru", "ko"):
         data = json.loads((i18n.BUNDLED_DIR / f"{code}.json").read_text(encoding="utf-8"))
-        assert set(data) == set(base), f"{code}: keys differ from English"
+        plain = {k for k in data if "#" not in k}
+        assert plain == {k for k in base if "#" not in k}, f"{code}: keys differ from English"
         assert i18n.validate(data, base) == data, f"{code}: has entries that fail the safety checks"
 
 
@@ -40,6 +41,21 @@ def test_every_key_used_in_the_code_exists():
         used |= set(re.findall(r'\bt\(\s*"([a-z_]+\.[a-z_0-9.]+)"', path.read_text(encoding="utf-8")))
     used |= {f"panel.{pid}.title" for pid in DEMO_PANELS}
     assert used and used <= base, used - base
+
+
+def test_plural_rules():
+    assert [i18n.plural_form("en", n) for n in (0, 1, 2, 11)] == ["other", "one", "other", "other"]
+    ru = {n: i18n.plural_form("ru", n) for n in (1, 2, 4, 5, 11, 12, 14, 21, 22, 25, 101, 111)}
+    assert ru == {1: "one", 2: "few", 4: "few", 5: "many", 11: "many", 12: "many", 14: "many",
+                  21: "one", 22: "few", 25: "many", 101: "one", 111: "many"}
+    assert i18n.plural_form("uz", 1) == i18n.plural_form("ko", 5) == "other"
+
+
+def test_plural_forms_are_checked_and_used(tmp_path):
+    base = {"a": "{n} files"}
+    data = {"a": "{n} файлов", "a#one": "{n} файл", "a#few": "{n} файла", "a#lots": "x", "b#one": "x", "a#many": "{m}"}
+    assert i18n.validate(data, base) == {"a": "{n} файлов", "a#one": "{n} файл", "a#few": "{n} файла"}
+    assert "#" not in "".join(i18n.keys())
 
 
 def test_unsafe_entries_are_dropped():

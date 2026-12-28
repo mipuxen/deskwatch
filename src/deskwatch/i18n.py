@@ -10,6 +10,8 @@ Every pack, bundled or added by the user, goes through the same checks:
 - each text is a string of at most 300 characters, with control and escape
   characters removed
 - a text may only use the simple `{name}` placeholders the English text has
+- a plural form is written as `key#one`, `key#few`, `key#many` or `key#other`
+  and is only kept when `key` itself is in the base pack
 
 Anything that fails is dropped and English is used for that key. Nothing is
 ever fetched from the network.
@@ -32,6 +34,29 @@ MAX_FILE_BYTES = 64 * 1024
 MAX_TEXT_CHARS = 300
 _CODE = re.compile(r"^[a-z]{2,3}$")
 _CONTROL = {c: None for c in list(range(0, 32)) + [127] + list(range(128, 160))}
+PLURAL_FORMS = ("one", "few", "many", "other")
+_NO_PLURAL = {"uz", "ko", "ja", "zh", "tr", "kk", "az", "vi", "id", "th"}  # the noun stays the same
+_EAST_SLAVIC = {"ru", "uk", "be"}
+
+
+def plural_form(code: str, n: int) -> str:
+    """Which plural form a number takes in a language (a small part of CLDR)."""
+    n = abs(n)
+    if code in _NO_PLURAL:
+        return "other"
+    if code in _EAST_SLAVIC:
+        if n % 10 == 1 and n % 100 != 11:
+            return "one"
+        if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+            return "few"
+        return "many"
+    return "one" if n == 1 else "other"
+
+
+def _stem(key: str) -> tuple[str, str]:
+    """Split `key#form` into the key and the plural form ('' for a plain key)."""
+    stem, _, form = key.partition("#")
+    return stem, form
 
 
 def user_dir(env: Optional[Mapping[str, str]] = None) -> Path:
@@ -71,12 +96,15 @@ def validate(data: Mapping[str, object], base: Mapping[str, str]) -> dict:
     """Keep only the entries of `data` that are safe and match the base pack."""
     clean = {}
     for key, value in data.items():
-        if key not in base or not isinstance(value, str):
+        if not isinstance(key, str) or not isinstance(value, str):
+            continue
+        stem, form = _stem(key)
+        if stem not in base or (form and form not in PLURAL_FORMS):
             continue
         text = value.translate(_CONTROL)
         if not text or len(text) > MAX_TEXT_CHARS:
             continue
-        allowed, used = _placeholders(base[key]), _placeholders(text)
+        allowed, used = _placeholders(base[stem]), _placeholders(text)
         if used is None or allowed is None or not used <= allowed:
             continue
         clean[key] = text
@@ -158,8 +186,17 @@ def next_language(env: Optional[Mapping[str, str]] = None) -> str:
 
 
 def t(key: str, **params: object) -> str:
-    """Text for `key` in the current language, falling back to English."""
-    for text in (_catalog.get(key), _BASE.get(key)):
+    """Text for `key` in the current language, falling back to English.
+
+    When `n` or `count` is a whole number, the matching plural form
+    (`key#one`, `key#few`, ...) is used if the pack has one.
+    """
+    n = params.get("n", params.get("count"))
+    texts = [_catalog.get(key), _BASE.get(key)]
+    if isinstance(n, int) and not isinstance(n, bool):
+        texts.insert(0, _catalog.get(f"{key}#{plural_form(_current, n)}"))
+        texts.insert(2, _BASE.get(f"{key}#{plural_form(BASE_LANG, n)}"))
+    for text in texts:
         if text is None:
             continue
         try:
@@ -170,4 +207,5 @@ def t(key: str, **params: object) -> str:
 
 
 def keys() -> Iterable[str]:
-    return _BASE.keys()
+    """The base keys (plural forms are variants of these, not keys of their own)."""
+    return [k for k in _BASE if "#" not in k]
