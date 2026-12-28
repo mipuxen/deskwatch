@@ -30,7 +30,7 @@ deskwatch --demo                         # try it with made-up data
 
 | Path | What it does |
 |---|---|
-| `src/deskwatch/panels/` | One module per panel (`system`, `agents`, `git`, `servers`). Add a panel by adding a file. |
+| `src/deskwatch/panels/` | One module per panel (`system`, `agents`, `today`, `git`, `github`, `servers`, `processes`). Add a panel by adding a file. |
 | `src/deskwatch/panel.py` | The `Panel` base class, the background worker and `sanitize()` |
 | `src/deskwatch/layout.py` | Grid, frames, summary row and click regions (pure functions, easy to test) |
 | `src/deskwatch/app.py` | Command line and the live loop |
