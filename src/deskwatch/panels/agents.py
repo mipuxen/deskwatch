@@ -70,7 +70,7 @@ class AgentsPanel(Panel):
             out.append(f"{sanitize(a.name)} ", style=theme.TEXT)
             out.append(t("agents.per_24h", value=short(a.tokens_24h)), style=theme.MUTED)
             for lim in a.limits:
-                warn = "⚠" if limits.level(lim.used_percent) else ""
+                warn = "⚠ " if limits.level(lim.used_percent) else ""
                 out.append(f" {warn}{lim.label} {lim.used_percent:.0f}%", style=_limit_color(lim.used_percent))
             shown += 1
         if not shown:
