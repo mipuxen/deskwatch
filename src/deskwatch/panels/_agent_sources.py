@@ -252,7 +252,8 @@ def _open_regular(path: Path):
     The type is checked again on the open file, so a file swapped for a pipe
     after the scan can neither block nor be read.
     """
-    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
+    # O_BINARY: on Windows a plain open turns \r\n into \n, and byte offsets would drift.
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(path, flags)
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):

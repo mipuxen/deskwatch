@@ -130,7 +130,7 @@ MAX_CONFIG_BYTES = 8192
 def _read_head(path: Path, limit: int) -> str:
     """The first `limit` bytes of a regular file (a symlink to one is fine, dotfiles
     often are). Only that much is read, and a pipe can never make it wait."""
-    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0))
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise OSError("not a regular file")
