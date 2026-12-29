@@ -291,3 +291,19 @@ def test_a_gemini_file_caught_mid_write_keeps_the_last_good_numbers(tmp_path):
     f.write_text(json.dumps({"messages": [{"type": "gemini", "timestamp": iso(60), "tokens": {"total": 700}}]}))
     os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000))
     assert reader.read()[0].tokens_5h == 700  # a failed parse did not mark the file as read
+
+
+def test_agents_and_today_share_one_read_of_the_logs():
+    from deskwatch.panels._agent_sources import SharedReader
+    from deskwatch.panels.agents import AgentsPanel as Agents
+    from deskwatch.panels.today import TodayPanel
+
+    assert Agents()._reader is TodayPanel()._reader
+    shared = SharedReader()
+    calls = []
+    shared._reader = type("R", (), {"read": lambda self: calls.append(1) or []})()
+    shared.read(max_age=60)
+    shared.read(max_age=60)
+    assert len(calls) == 1
+    shared.read(max_age=0)
+    assert len(calls) == 2

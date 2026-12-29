@@ -12,11 +12,13 @@ Claude: the local logs do not contain plan limits, so only usage is shown.
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
 import re
 import stat
+import threading
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -456,3 +458,37 @@ def _add(fs: FileState, ts: float, tokens: int, now: float) -> None:
     minute = int(ts // BUCKET * BUCKET)
     fs.buckets[minute] = fs.buckets.get(minute, 0) + tokens
     fs.last_event = max(fs.last_event, ts)
+
+
+class SharedReader:
+    """One UsageReader for every panel that needs the agents' logs.
+
+    The agents and today panels both need the same numbers; reading the logs
+    once for both halves the disk work. Panels run on their own threads, so
+    the reader is behind a lock, and an answer younger than `max_age` is reused.
+    """
+
+    def __init__(self) -> None:
+        self._reader = UsageReader()
+        self._lock = threading.Lock()
+        self._last: list[AgentUsage] = []
+        self._at = float("-inf")
+
+    def read(self, max_age: float = 0.0) -> list[AgentUsage]:
+        with self._lock:
+            if time.monotonic() - self._at > max_age:
+                self._last = self._reader.read()
+                self._at = time.monotonic()
+            return copy.deepcopy(self._last)
+
+
+_shared: SharedReader | None = None
+_shared_lock = threading.Lock()
+
+
+def shared_reader() -> SharedReader:
+    global _shared
+    with _shared_lock:
+        if _shared is None:
+            _shared = SharedReader()
+        return _shared

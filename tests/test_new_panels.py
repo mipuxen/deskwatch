@@ -184,7 +184,7 @@ def test_today_reads_repos_in_turns_and_starts_over_at_midnight(tmp_path, monkey
     monkeypatch.setattr(today.shutil, "which", lambda name: "/usr/bin/git")
     monkeypatch.setattr(today, "READ_BUDGET", -1.0)  # time for one repo per refresh
     panel = today.TodayPanel()
-    panel._reader.read = lambda now=None: []
+    panel._reader = type("R", (), {"read": lambda self, max_age=0: []})()
     for _ in range(4):
         panel.collect()
     assert seen == paths  # every repo had its turn

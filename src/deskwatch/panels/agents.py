@@ -15,7 +15,7 @@ from deskwatch import limits, theme
 from deskwatch.i18n import span, t
 from deskwatch.i18n import window as window_label
 from deskwatch.panel import Panel, sanitize
-from deskwatch.panels._agent_sources import AgentUsage, Limit, UsageReader
+from deskwatch.panels._agent_sources import AgentUsage, Limit, shared_reader
 
 ACTIVE_WITHIN = 300  # seconds since the last event to count an agent as active
 
@@ -40,10 +40,10 @@ class AgentsPanel(Panel):
     refresh_interval = 5.0
 
     def __init__(self) -> None:
-        self._reader = UsageReader()
+        self._reader = shared_reader()
 
     def collect(self) -> list[AgentUsage]:
-        return add_budgets(self._reader.read())
+        return add_budgets(self._reader.read(max_age=self.refresh_interval - 1))
 
     def alert(self, data: list[AgentUsage]) -> str | None:
         return limits.worst(limits.level(lim.used_percent) for a in data for lim in a.limits)

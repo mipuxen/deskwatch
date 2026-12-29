@@ -20,7 +20,7 @@ from rich.text import Text
 from deskwatch import theme
 from deskwatch.i18n import t
 from deskwatch.panel import Panel, sanitize
-from deskwatch.panels._agent_sources import UsageReader, local_midnight
+from deskwatch.panels._agent_sources import local_midnight, shared_reader
 from deskwatch.panels.agents import short
 from deskwatch.panels.git import GIT_TIMEOUT, SCAN_EVERY, _git, default_roots, find_repos, time_left
 
@@ -72,13 +72,13 @@ class TodayPanel(Panel):
         self._counts: dict[Path, int | None] = {}
         self._read_at: dict[Path, float] = {}  # path -> when its count was last read
         self._day = 0.0  # the midnight the counts belong to
-        # Only today matters here, so the reader looks at one day of logs, not seven.
-        self._reader = UsageReader(days=1)
+        # The same reader as the agents panel: the logs are read once for both.
+        self._reader = shared_reader()
 
     def collect(self) -> TodayData:
         now = time.time()
         data = TodayData()
-        usage = [a for a in self._reader.read(now) if a.detected and a.tokens_today]
+        usage = [a for a in self._reader.read(max_age=self.refresh_interval) if a.detected and a.tokens_today]
         usage.sort(key=lambda a: a.tokens_today, reverse=True)
         data.by_agent = [(a.name, a.tokens_today) for a in usage]
         data.tokens = sum(n for _, n in data.by_agent)
