@@ -3,7 +3,7 @@
 Local and read-only. It looks at the operating system's own list of
 listening sockets (`/proc` on Linux, psutil or `lsof` elsewhere) and never
 connects to anything. A port that listens on every network interface is
-marked "exposed", because other machines on the network can reach it.
+marked "exposed": it is open to the network, though a firewall may still block it.
 """
 
 from __future__ import annotations

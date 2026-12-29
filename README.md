@@ -29,7 +29,7 @@ A summary row at the top shows the headline numbers of every panel, and the pane
 | `system` | CPU (also per core), memory, disk, load, uptime | ready |
 | `agents` | token usage (5h, 24h, 7d) and limits for Claude Code, Codex CLI and Gemini CLI | ready |
 | `git` | branch, changes, ahead/behind and last commit of the git repos in your code folders (read-only, no network) | ready |
-| `servers` | the TCP ports this machine listens on and which process owns them, with the ones reachable from other machines marked (local, read-only) | ready |
+| `servers` | the TCP ports this machine listens on and which process owns them, with the ones open to the network marked (local, read-only) | ready |
 | `processes` | the programs using the most CPU and memory right now (local, read-only) | ready |
 | `today` | your commits and AI tokens since midnight, on one line (local, read-only) | ready |
 | `github` | your open PRs with CI results and the reviews waiting for you (opt-in with `--github`, read-only) | ready |
