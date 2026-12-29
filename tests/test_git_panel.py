@@ -241,3 +241,18 @@ def test_a_git_command_never_waits_longer_than_the_refresh_has_left():
     assert time_left(now + 60) == GIT_TIMEOUT
     assert 1.0 < time_left(now + 1.5) <= 1.5
     assert time_left(now - 5) == 0.5
+
+
+def test_the_repos_file_is_read_only_up_to_its_limit_and_never_as_a_pipe(tmp_path):
+    import os
+
+    from deskwatch.panels import git as gp
+
+    big = tmp_path / "repos"
+    big.write_text(str(tmp_path) + "\n" + "#" * 100_000)
+    assert len(gp._read_head(big, gp.MAX_CONFIG_BYTES)) == gp.MAX_CONFIG_BYTES
+    if hasattr(os, "mkfifo"):
+        fifo = tmp_path / "fifo"
+        os.mkfifo(fifo)
+        with pytest.raises(OSError):
+            gp._read_head(fifo, 10)

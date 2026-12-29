@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import stat
 import subprocess
 import time
 from dataclasses import dataclass
@@ -123,6 +124,21 @@ def _paths_from(text: str) -> list[Path]:
     return out
 
 
+MAX_CONFIG_BYTES = 8192
+
+
+def _read_head(path: Path, limit: int) -> str:
+    """The first `limit` bytes of a regular file (a symlink to one is fine, dotfiles
+    often are). Only that much is read, and a pipe can never make it wait."""
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("not a regular file")
+        return os.read(fd, limit).decode("utf-8", errors="replace")
+    finally:
+        os.close(fd)
+
+
 def default_roots(env: dict[str, str] | None = None) -> list[Path]:
     """Where to look for repos, most specific choice first:
 
@@ -135,7 +151,7 @@ def default_roots(env: dict[str, str] | None = None) -> list[Path]:
     if custom:
         return [Path(p).expanduser() for p in custom.split(os.pathsep) if p.strip()]
     try:
-        listed = _paths_from(config_file(env).read_text(encoding="utf-8", errors="replace")[:8192])
+        listed = _paths_from(_read_head(config_file(env), MAX_CONFIG_BYTES))
     except OSError:
         listed = []
     if listed:
