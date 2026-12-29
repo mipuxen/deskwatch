@@ -4,13 +4,16 @@ Built-in panels are found automatically: every module inside
 `deskwatch.panels` that defines a `Panel` subclass becomes a panel.
 To add a panel, drop a file there. To remove one, delete the file.
 Third-party packages can add panels through the `deskwatch.panels`
-entry point group.
+entry point group. A plugin is other people's code with no read-only
+promise, so it is only loaded when you name it in DESKWATCH_PLUGINS
+(a comma-separated list, or `all`).
 """
 
 from __future__ import annotations
 
 import importlib
 import inspect
+import os
 import pkgutil
 import sys
 from importlib import metadata
@@ -19,6 +22,21 @@ from types import ModuleType
 from deskwatch.panel import Panel
 
 ENTRY_POINT_GROUP = "deskwatch.panels"
+
+
+def allowed_plugins(env: dict | None = None) -> set[str] | None:
+    """The plugin names DESKWATCH_PLUGINS turns on; None means all of them."""
+    raw = (os.environ if env is None else env).get("DESKWATCH_PLUGINS", "")
+    names = {x.strip() for x in raw.split(",") if x.strip()}
+    return None if "all" in names else names
+
+
+def plugins_off() -> list[str]:
+    """Installed plugins that are not turned on (listing them loads nothing)."""
+    allowed = allowed_plugins()
+    if allowed is None:
+        return []
+    return sorted({ep.name for ep in _entry_points() if ep.name not in allowed})
 
 
 def _panel_classes(module: ModuleType) -> list[type[Panel]]:
@@ -55,7 +73,10 @@ def discover(package: str = "deskwatch.panels") -> dict[str, type[Panel]]:
         for cls in _panel_classes(module):
             panels.setdefault(cls.id, cls)
 
+    allowed = allowed_plugins()
     for ep in _entry_points():
+        if allowed is not None and ep.name not in allowed:
+            continue  # not turned on: its code is never imported
         try:
             cls = ep.load()
         except Exception as exc:  # noqa: BLE001

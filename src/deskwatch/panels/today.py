@@ -20,9 +20,9 @@ from rich.text import Text
 from deskwatch import theme
 from deskwatch.i18n import t
 from deskwatch.panel import Panel, sanitize
-from deskwatch.panels._agent_sources import UsageReader, local_midnight
+from deskwatch.panels._agent_sources import local_midnight, shared_reader
 from deskwatch.panels.agents import short
-from deskwatch.panels.git import SCAN_EVERY, _git, default_roots, find_repos
+from deskwatch.panels.git import GIT_TIMEOUT, SCAN_EVERY, _git, default_roots, find_repos, time_left
 
 READ_BUDGET = 3.0  # seconds one refresh may spend on git
 
@@ -35,18 +35,26 @@ class TodayData:
     by_agent: list[tuple[str, int]] = field(default_factory=list)  # (name, tokens), most first
     by_repo: list[tuple[str, int]] = field(default_factory=list)  # (repo name, commits), most first
     git_missing: bool = False
+    no_email: int = 0  # repos skipped because git has no user.email for them
 
 
-def commits_today(path: Path, since: float) -> int:
-    """Your commits on local branches since `since` (your = git's user.email)."""
+def commits_today(path: Path, since: float, deadline: float | None = None) -> int | None:
+    """Your commits on local branches since `since` (your = git's user.email).
+
+    None when git has no user.email for the repo: without it there is no telling
+    your commits from everyone else's, so none are counted.
+    """
+    def left() -> float:
+        return GIT_TIMEOUT if deadline is None else time_left(deadline)
+
     try:
-        email = _git(path, "config", "user.email").strip()
+        email = _git(path, "config", "user.email", timeout=left()).strip()
     except (RuntimeError, OSError, subprocess.TimeoutExpired):
         email = ""
-    args = ["log", "--branches", "--no-merges", "--fixed-strings", f"--since=@{int(since)}", "--format=%at"]
-    if email:
-        args.append(f"--author=<{email}>")
-    out = _git(path, *args)
+    if not email:
+        return None
+    out = _git(path, "log", "--branches", "--no-merges", "--fixed-strings",
+               f"--since=@{int(since)}", "--format=%at", f"--author=<{email}>", timeout=left())
     # --since looks at the commit date; a rebased old commit is not new work, so check the author date too.
     return sum(1 for line in out.splitlines() if line.strip().isdigit() and int(line) >= since)
 
@@ -61,14 +69,16 @@ class TodayPanel(Panel):
         self._roots = default_roots()
         self._paths: list[Path] = []
         self._scanned = 0.0
-        self._counts: dict[Path, int] = {}
-        # Only today matters here, so the reader looks at one day of logs, not seven.
-        self._reader = UsageReader(days=1)
+        self._counts: dict[Path, int | None] = {}
+        self._read_at: dict[Path, float] = {}  # path -> when its count was last read
+        self._day = 0.0  # the midnight the counts belong to
+        # The same reader as the agents panel: the logs are read once for both.
+        self._reader = shared_reader()
 
     def collect(self) -> TodayData:
         now = time.time()
         data = TodayData()
-        usage = [a for a in self._reader.read(now) if a.detected and a.tokens_today]
+        usage = [a for a in self._reader.read(max_age=self.refresh_interval) if a.detected and a.tokens_today]
         usage.sort(key=lambda a: a.tokens_today, reverse=True)
         data.by_agent = [(a.name, a.tokens_today) for a in usage]
         data.tokens = sum(n for _, n in data.by_agent)
@@ -81,16 +91,23 @@ class TodayPanel(Panel):
             self._paths = find_repos(self._roots)
             self._scanned = mono
         since = local_midnight(now)
+        if since != self._day:
+            # A new day: yesterday's counts must not show as today's while repos are re-read.
+            self._day, self._counts, self._read_at = since, {}, {}
         deadline = mono + READ_BUDGET
-        for path in self._paths:
+        # Repos that waited longest go first, so a long list is read in turns, never only its start.
+        for path in sorted(self._paths, key=lambda p: self._read_at.get(p, 0.0)):
+            self._read_at[path] = time.monotonic()
+            try:
+                self._counts[path] = commits_today(path, since, deadline)
+            except (RuntimeError, OSError, subprocess.TimeoutExpired):
+                pass
             if time.monotonic() > deadline:
                 break  # the rest keep their last count until the next refresh
-            try:
-                self._counts[path] = commits_today(path, since)
-            except (RuntimeError, OSError, subprocess.TimeoutExpired):
-                continue
         self._counts = {p: n for p, n in self._counts.items() if p in self._paths}
-        data.commits = sum(self._counts.values())
+        self._read_at = {p: n for p, n in self._read_at.items() if p in self._paths}
+        data.no_email = sum(1 for n in self._counts.values() if n is None)
+        data.commits = sum(n for n in self._counts.values() if n)
         data.repos = sum(1 for n in self._counts.values() if n)
         data.by_repo = sorted(((p.name, n) for p, n in self._counts.items() if n), key=lambda x: -x[1])
         return data
@@ -114,6 +131,8 @@ class TodayPanel(Panel):
             line.append(t("today.commits", count=data.commits) + " (" + t("git.no_git") + ")", style=theme.MUTED)
         else:
             line.append(t("today.commits", count=data.commits) + t("today.in_repos", count=data.repos), style=theme.MUTED)
+            if data.no_email:
+                line.append(t("today.no_email", count=data.no_email), style=theme.WARN)
         line.append("   ·   ", style=theme.FAINT)
         line.append(short(data.tokens), style=theme.ACCENT)
         line.append(" " + t("today.tokens"), style=theme.MUTED)

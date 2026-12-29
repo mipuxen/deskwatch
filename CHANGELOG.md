@@ -25,6 +25,34 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - A short agents panel drops hints first and keeps the limit that warns in view.
 - The README GIF shows all seven panels.
 
+### Security
+
+- The git panel switches off content filters, hooks, the file system monitor, network access and submodules, so a repo's own
+  config cannot start a program when deskwatch reads it.
+- Agent logs and the repos file are read only when they are regular files: a pipe or device can never block or be read.
+- Third-party panel plugins load only when `DESKWATCH_PLUGINS` names them; demo mode never runs a plugin's real collector.
+- Error messages are one short line with control characters removed.
+- The installer can pin a tag or commit (`DESKWATCH_REF`), and a failed update keeps the working copy.
+
+### Fixed (from the code audit)
+
+- Token windows (5h, 24h, 7d, today) are exact to the minute; events from the future and broken timestamps are not counted.
+- Codex: a repeated token event counts once, and the time to a limit reset counts from the event.
+- A rotated or truncated log forgets its old numbers; old message keys are forgotten so memory stays flat.
+- One odd log line no longer costs the lines after it; a Gemini file caught mid-write keeps its last numbers.
+- Each refresh reads at most 64 MB of logs per agent; the agents and today panels share one read.
+- A panel whose refresh fails says its numbers are old and why.
+- Today: repos without a git `user.email` are not counted (and the panel says so), repos are read in turns, counts start over at
+  midnight, and midnight is right on summer time days.
+- Git commands never wait longer than the refresh has left.
+- Servers: every port is counted, not only the first 60; "exposed" now says a firewall may still block the port.
+- GitHub: an answer with errors is not shown as real numbers; a rate limit and a missing permission are told apart.
+- Status and `--once` read a panel twice only when its numbers need two readings (faster); `--once --width` works on a terminal.
+- Clicks and keys: no click targets for panels pushed off the screen, Tab in an enlarged panel moves to the next one, a click
+  split over two reads is one click, and a crowded summary row puts warnings first.
+- A reused process id does not inherit the old process's CPU; `l` skips a broken language pack; a huge budget number is ignored.
+- CI runs the tests on Windows too.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added

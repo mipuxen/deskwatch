@@ -182,7 +182,13 @@ def next_language(env: Optional[Mapping[str, str]] = None) -> str:
     """Switch to the next available language (used by the `l` key)."""
     codes = available(env)
     i = codes.index(_current) if _current in codes else -1
-    return setup(codes[(i + 1) % len(codes)], env)
+    # A pack that cannot be used falls back to English; skip it, or `l` would
+    # stop at English forever instead of reaching the packs after it.
+    for step in range(1, len(codes) + 1):
+        code = codes[(i + step) % len(codes)]
+        if code == BASE_LANG or load(code, env):
+            return setup(code, env)
+    return setup(BASE_LANG, env)
 
 
 def t(key: str, **params: object) -> str:

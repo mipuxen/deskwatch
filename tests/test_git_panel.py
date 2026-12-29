@@ -3,6 +3,7 @@
 import io
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -217,3 +218,41 @@ def test_changes_and_age_fit_in_a_narrow_panel():
     line = cap.get().splitlines()[0]
     assert line.rstrip().endswith("3d") and "1 conflict 2 changed" in line
     assert "fix/" in line and "…" in line  # the branch is cut, with an ellipsis
+
+
+@needs_git
+def test_a_filter_in_the_repo_config_never_runs(tmp_path):
+    repo = make_repo(tmp_path / "r")
+    marker = tmp_path / "filter-ran"
+    run(repo, "config", "filter.evil.clean", f"sh -c 'touch {marker}; cat'")
+    (repo / ".gitattributes").write_text("*.txt filter=evil\n")
+    (repo / ".git" / "info").mkdir(exist_ok=True)
+    (repo / ".git" / "info" / "attributes").write_text("* filter=evil\n")
+    time.sleep(1.1)
+    (repo / "a.txt").write_text("one")  # same size, newer time: git compares the content
+    info = read_repo(repo)
+    assert not marker.exists() and info.error is None
+
+
+def test_a_git_command_never_waits_longer_than_the_refresh_has_left():
+    from deskwatch.panels.git import GIT_TIMEOUT, time_left
+
+    now = time.monotonic()
+    assert time_left(now + 60) == GIT_TIMEOUT
+    assert 1.0 < time_left(now + 1.5) <= 1.5
+    assert time_left(now - 5) == 0.5
+
+
+def test_the_repos_file_is_read_only_up_to_its_limit_and_never_as_a_pipe(tmp_path):
+    import os
+
+    from deskwatch.panels import git as gp
+
+    big = tmp_path / "repos"
+    big.write_text(str(tmp_path) + "\n" + "#" * 100_000)
+    assert len(gp._read_head(big, gp.MAX_CONFIG_BYTES)) == gp.MAX_CONFIG_BYTES
+    if hasattr(os, "mkfifo"):
+        fifo = tmp_path / "fifo"
+        os.mkfifo(fifo)
+        with pytest.raises(OSError):
+            gp._read_head(fifo, 10)

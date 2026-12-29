@@ -100,6 +100,11 @@ class DashState:
             self.selected = vis[(vis.index(self.selected) + step) % len(vis)]
         else:
             self.selected = vis[0]
+        if self.enlarged is not None and self.selected is not None:
+            # Only the enlarged panel is on screen: the next panel takes its place,
+            # so the selection never moves to a panel that cannot be seen.
+            self.enlarged = self.selected
+            self.collapsed.discard(self.selected)
 
     def apply(self, action: str, pid: str) -> None:
         if action == "collapse":
@@ -292,6 +297,8 @@ def compose(
         y += row_h
 
     lines = lines[:avail]
+    # A panel cut off at the bottom keeps no click targets below the last row shown.
+    hits = [h for h in hits if h.y < head_n + avail]
     while len(lines) < avail:
         lines.append(_blank(width))
     if head_n:
@@ -307,15 +314,26 @@ def compose(
 def _header(console: Console, workers: dict[str, PanelWorker], ids: list[str], width: int) -> list[Line]:
     """The summary row: every visible panel's short status on one line."""
     parts = [p for p in (status_text(workers[pid], brief=True) for pid in ids) if p.plain]
-    # Wide gaps when everything fits, narrow ones when the row is crowded.
-    for gap in ("   │   ", " │ "):
+
+    def join(parts: list[Text], gap: str) -> Text:
         text = Text(" ")
         for i, part in enumerate(parts):
             if i:
                 text.append(gap, style=theme.FAINT)
             text.append_text(part)
-        if text.cell_len <= width:
-            break
+        return text
+
+    # Wide gaps when everything fits, narrow ones when the row is crowded.
+    text = join(parts, "   │   ")
+    if text.cell_len > width:
+        text = join(parts, " │ ")
+    if text.cell_len > width:
+        # The end of the row will be cut: put the panels that warn first, so a warning is never the part cut off.
+        level = {"bad": 0, "warn": 1}
+        alerts = {pid: level.get(safe_alert(workers[pid]) or "", 2) for pid in ids}
+        order = sorted((pid for pid in ids), key=lambda pid: alerts[pid])
+        parts = [p for p in (status_text(workers[pid], brief=True) for pid in order) if p.plain]
+        text = join(parts, " │ ")
     text.truncate(width, overflow="ellipsis")
     rule = Text("─" * width, style=theme.FAINT)
     out: list[Line] = []

@@ -3,7 +3,7 @@
 Local and read-only. It looks at the operating system's own list of
 listening sockets (`/proc` on Linux, psutil or `lsof` elsewhere) and never
 connects to anything. A port that listens on every network interface is
-marked "exposed", because other machines on the network can reach it.
+marked "exposed": it is open to the network, though a firewall may still block it.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from deskwatch.i18n import t
 from deskwatch.panel import Panel, sanitize
 from deskwatch.panels._procs import ProcInfo, ProcSampler, short_bytes
 
-MAX_LISTENERS = 60
+MAX_LISTENERS = 60  # rows whose owner gets a CPU and memory sample; every port is still counted
 LISTEN_STATE = "0A"  # TCP_LISTEN in /proc/net/tcp
 COMMAND_TIMEOUT = 4.0
 
@@ -180,7 +180,7 @@ def _tidy(listeners: list[Listener]) -> list[Listener]:
         old = best.get(key)
         if old is None or (item.exposed and not old.exposed):
             best[key] = item
-    return sorted(best.values(), key=lambda x: (x.port, x.process))[:MAX_LISTENERS]
+    return sorted(best.values(), key=lambda x: (x.port, x.process))
 
 
 def read_listeners() -> ServersData:
@@ -194,13 +194,14 @@ class ServersPanel(Panel):
     title = "Servers"
     rank = 40
     refresh_interval = 5.0
+    needs_two_samples = True
 
     def __init__(self) -> None:
         self._sampler = ProcSampler()
 
     def collect(self) -> ServersData:
         data = read_listeners()
-        pids = {x.pid for x in data.listeners if x.pid}
+        pids = {x.pid for x in data.listeners[:MAX_LISTENERS] if x.pid}
         data.usage = {p.pid: p for p in self._sampler.sample(pids)}
         return data
 

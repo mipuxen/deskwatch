@@ -13,7 +13,13 @@
 # it, but it does not delete it for you.
 set -eu
 
-SPEC="${DESKWATCH_SPEC:-git+https://github.com/mipuxen/deskwatch}"
+# DESKWATCH_REF picks what to install: a release tag (v0.2.0), a commit, or a branch.
+# Pin a tag or commit to get exactly the code you read; the default follows main.
+REF="${DESKWATCH_REF:-main}"
+case "$REF" in
+  *[!A-Za-z0-9._/-]*|-*) printf 'deskwatch install: DESKWATCH_REF has characters a git ref cannot have\n' >&2; exit 1 ;;
+esac
+SPEC="${DESKWATCH_SPEC:-git+https://github.com/mipuxen/deskwatch@$REF}"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'deskwatch install: %s\n' "$*" >&2; exit 1; }
@@ -47,10 +53,11 @@ else
   "$PY" -m venv "$DIR/venv"
   # Old system pips nag about upgrades; update pip inside the venv first, quietly.
   "$DIR/venv/bin/python" -m pip install --quiet --upgrade pip >/dev/null 2>&1 || true
-  # Remove any old copy first: pip treats a git URL with the same version number as
-  # already installed, so without this a re-run would not pick up new changes.
-  "$DIR/venv/bin/python" -m pip uninstall --quiet --yes deskwatch >/dev/null 2>&1 || true
-  "$DIR/venv/bin/python" -m pip install --quiet --disable-pip-version-check --no-cache-dir "$SPEC"
+  # pip treats a git URL with the same version number as already installed, so
+  # force a reinstall to pick up new changes. pip builds the new copy before it
+  # removes the old one and puts the old one back if the install fails, so a
+  # failed update never leaves you without a working deskwatch.
+  "$DIR/venv/bin/python" -m pip install --quiet --disable-pip-version-check --no-cache-dir --force-reinstall "$SPEC"
   mkdir -p "$BIN"
   ln -sf "$DIR/venv/bin/deskwatch" "$BIN/deskwatch"
 fi

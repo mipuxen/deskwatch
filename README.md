@@ -29,7 +29,7 @@ A summary row at the top shows the headline numbers of every panel, and the pane
 | `system` | CPU (also per core), memory, disk, load, uptime | ready |
 | `agents` | token usage (5h, 24h, 7d) and limits for Claude Code, Codex CLI and Gemini CLI | ready |
 | `git` | branch, changes, ahead/behind and last commit of the git repos in your code folders (read-only, no network) | ready |
-| `servers` | the TCP ports this machine listens on and which process owns them, with the ones reachable from other machines marked (local, read-only) | ready |
+| `servers` | the TCP ports this machine listens on and which process owns them, with the ones open to the network marked (local, read-only) | ready |
 | `processes` | the programs using the most CPU and memory right now (local, read-only) | ready |
 | `today` | your commits and AI tokens since midnight, on one line (local, read-only) | ready |
 | `github` | your open PRs with CI results and the reviews waiting for you (opt-in with `--github`, read-only) | ready |
@@ -43,7 +43,8 @@ curl -fsSL https://raw.githubusercontent.com/mipuxen/deskwatch/main/install.sh |
 ```
 
 [`install.sh`](install.sh) is short, read it first if you like. It uses `pipx` or `uv` if you have them, and otherwise a private
-virtual environment, and it never uses `sudo`. Then:
+virtual environment, and it never uses `sudo`. It installs the latest `main`; to install one exact version, pin it:
+`curl -fsSL ... | DESKWATCH_REF=<tag or commit> sh`. Then:
 
 ```bash
 deskwatch
@@ -127,6 +128,7 @@ deskwatch needs no config file. Everything below is optional.
 | `DESKWATCH_LIMIT_WARN` | percent from which an AI limit counts as close (default `80`; from `95` it is red) |
 | `DESKWATCH_<AGENT>_BUDGET_5H`, `..._24H` | your own token budget for an agent, for example `DESKWATCH_CLAUDE_BUDGET_5H=2M` |
 | `--github` or `DESKWATCH_GITHUB=1` | turn on the GitHub panel |
+| `DESKWATCH_PLUGINS` | third-party panel plugins to load, by name (comma-separated, or `all`); none by default |
 | `GH_TOKEN`, `GITHUB_TOKEN` | token for the GitHub panel; without one it asks `gh auth token` |
 
 The order of the git settings is: `--git-path` or `DESKWATCH_REPOS`, then the config file, then the current folder
@@ -238,10 +240,14 @@ When it is on:
 
 - It sends one fixed, read-only query to `https://api.github.com/graphql` every 2 minutes. No other host is contacted, redirects are
   refused, and nothing on GitHub is ever changed.
+- If you have set a proxy (`HTTPS_PROXY`), the request goes through it, as it does for other programs. The proxy only sees an
+  encrypted connection to `api.github.com`.
 - The token comes from `GH_TOKEN` or `GITHUB_TOKEN`, or else from `gh auth token` if you are signed in to the
   [GitHub CLI](https://cli.github.com). It is kept in memory only: never written to disk, never shown, never put in an error message.
 - What GitHub sends back is size-capped and stripped of control characters before it is drawn.
 - When GitHub cannot be reached, the panel keeps showing the last answer and says it is offline.
+- The totals count all your open PRs, but the query fetches only the 10 most recent, so CI results and the "failing" count cover
+  those 10.
 
 ## Languages
 
@@ -279,7 +285,7 @@ class MyPanel(Panel):
         return Text(f"answer: {data['answer']}")
 ```
 
-It shows up on the next start. To remove a panel, delete its file. Packages can also provide panels through the `deskwatch.panels` entry point group.
+It shows up on the next start. To remove a panel, delete its file. Packages can also provide panels through the `deskwatch.panels` entry point group. Such a plugin is someone else's code and may not be read-only, so deskwatch loads it only when you name it: `DESKWATCH_PLUGINS=myplugin` (or `all`). `deskwatch --list` shows the installed plugins that are off.
 Each panel runs on its own thread, so a slow or crashing panel only affects its own frame.
 
 ## Privacy and safety

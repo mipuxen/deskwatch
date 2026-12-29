@@ -84,6 +84,7 @@ class SystemPanel(Panel):
     rank = 10
     title = "System"
     refresh_interval = 1.0
+    needs_two_samples = True
 
     def __init__(self) -> None:
         # Previous /proc/stat reading, needed to compute CPU % over time.

@@ -149,9 +149,9 @@ def test_layout_stays_aligned_in_every_language(code):
 
 
 def test_cli_language_flag():
-    out = subprocess.run([sys.executable, "-m", "deskwatch", "--demo", "--lang", "ko", "--once"], capture_output=True, text=True, timeout=30)
+    out = subprocess.run([sys.executable, "-m", "deskwatch", "--demo", "--lang", "ko", "--once"], capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert out.returncode == 0 and "시스템" in out.stdout
-    bad = subprocess.run([sys.executable, "-m", "deskwatch", "--lang", "../etc"], capture_output=True, text=True, timeout=30)
+    bad = subprocess.run([sys.executable, "-m", "deskwatch", "--lang", "../etc"], capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert bad.returncode == 2 and "unknown language" in bad.stderr
 
 
@@ -175,3 +175,16 @@ def test_columns_never_run_into_each_other_in_any_language(code):
         head = text[0] if height >= 14 else ""
         unit = i18n.t("agents.per_24h", value="").strip()  # the demo CPU can also read 24%, so count the unit text
         assert head.count(unit) <= 1, (code, head)  # "24h" is said once, not twice
+
+
+def test_l_skips_a_pack_that_cannot_be_used(tmp_path, monkeypatch):
+    folder = tmp_path / "deskwatch" / "lang"
+    folder.mkdir(parents=True)
+    (folder / "aa.json").write_text("{not json")
+    env = {"XDG_CONFIG_HOME": str(tmp_path)}
+    monkeypatch.setattr(i18n, "available", lambda env=None: ["en", "aa", "ko"])
+    i18n.setup("en", env)
+    try:
+        assert i18n.next_language(env) == "ko"  # not stuck on English
+    finally:
+        i18n.setup("en")

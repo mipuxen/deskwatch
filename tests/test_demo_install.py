@@ -1,5 +1,6 @@
 """Tests for demo mode and the installer script."""
 
+import re
 import shutil
 import subprocess
 import sys
@@ -32,7 +33,7 @@ def test_demo_panels_render_everywhere_without_touching_the_machine(monkeypatch)
 
 
 def test_demo_flag_on_the_command_line():
-    out = subprocess.run([sys.executable, "-m", "deskwatch", "--demo", "status"], capture_output=True, text=True, timeout=30)
+    out = subprocess.run([sys.executable, "-m", "deskwatch", "--demo", "status"], capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert out.returncode == 0
     assert "Codex CLI" in out.stdout and "5h 82%" in out.stdout
 
@@ -61,8 +62,10 @@ def test_installer_path_step_is_idempotent_and_opt_out():
 
 def test_installer_reinstalls_instead_of_keeping_an_old_copy():
     text = (ROOT / "install.sh").read_text()
-    # pip would skip a git URL whose version number did not change, so the old copy is removed first.
-    assert "pip uninstall" in text and "--no-cache-dir" in text
+    # pip would skip a git URL whose version number did not change, so the install is forced;
+    # the old copy is not removed first, so a failed update keeps the working one.
+    assert "--force-reinstall" in text and "--no-cache-dir" in text
+    assert "pip uninstall --quiet --yes deskwatch" not in text
 
 
 def _summary_row(ids, width):
@@ -99,13 +102,15 @@ def test_no_color_flag_prints_without_color_codes(capsys, monkeypatch):
     monkeypatch.setenv("FORCE_COLOR", "1")  # make rich emit colors even though the output is captured
     monkeypatch.setenv("COLORTERM", "truecolor")
     assert main(["--demo", "--once", "--width", "100"]) == 0
-    assert "\x1b[38;2;" in capsys.readouterr().out  # colors are on without the flag
+    # Colors are on without the flag (truecolor, or the 16 standard colors where the terminal says it has only those).
+    assert re.search(r"\x1b\[(?:[0-9;]*;)?(?:38;|3[0-7]m|9[0-7]m)", capsys.readouterr().out)
     assert main(["--demo", "--once", "--no-color", "--width", "100"]) == 0
     out = capsys.readouterr().out
     assert "System" in out
-    assert "\x1b[38;" not in out
+    assert not re.search(r"\x1b\[(?:[0-9;]*;)?(?:38;|3[0-7]m|9[0-7]m)", out)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="install.sh is for macOS and Linux; Windows sh shows paths as /c/...")
 def test_installer_warns_about_other_copies_on_path(tmp_path):
     # An older deskwatch earlier on PATH would hide the new one; the scan names it.
     sh = shutil.which("sh")
@@ -134,3 +139,33 @@ def test_version_shows_where_it_runs_from(capsys):
     assert main(["--version"]) == 0
     out = capsys.readouterr().out
     assert f"deskwatch {__version__}" in out and "from " in out
+
+
+def test_demo_mode_never_runs_a_panel_that_has_no_demo_version(capsys, monkeypatch):
+    from deskwatch import app
+    from deskwatch.panel import Panel
+
+    ran = []
+
+    class Plugin(Panel):
+        id, title = "plugin", "Plugin"
+
+        def collect(self):
+            ran.append(1)
+
+        def render(self, data, width, height):
+            return ""
+
+    monkeypatch.setattr(app, "discover", lambda: {**{k: v for k, v in DEMO_PANELS.items()}, "plugin": Plugin})
+    assert app.main(["--demo", "status"]) == 0
+    assert not ran
+
+
+def test_installer_can_pin_a_ref_and_refuses_odd_ones(tmp_path):
+    if shutil.which("sh") is None:
+        pytest.skip("no sh")
+    text = (ROOT / "install.sh").read_text()
+    assert 'REF="${DESKWATCH_REF:-main}"' in text and "@$REF" in text
+    out = subprocess.run(["sh", str(ROOT / "install.sh")], capture_output=True, text=True,
+                         env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "DESKWATCH_REF": "main;rm -rf ~"})
+    assert out.returncode == 1 and "DESKWATCH_REF" in out.stderr

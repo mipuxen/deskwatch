@@ -9,7 +9,9 @@ programs from a repo's own config switched off.
 from __future__ import annotations
 
 import os
+import re
 import shutil
+import stat
 import subprocess
 import time
 from dataclasses import dataclass
@@ -122,6 +124,21 @@ def _paths_from(text: str) -> list[Path]:
     return out
 
 
+MAX_CONFIG_BYTES = 8192
+
+
+def _read_head(path: Path, limit: int) -> str:
+    """The first `limit` bytes of a regular file (a symlink to one is fine, dotfiles
+    often are). Only that much is read, and a pipe can never make it wait."""
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("not a regular file")
+        return os.read(fd, limit).decode("utf-8", errors="replace")
+    finally:
+        os.close(fd)
+
+
 def default_roots(env: dict[str, str] | None = None) -> list[Path]:
     """Where to look for repos, most specific choice first:
 
@@ -134,7 +151,7 @@ def default_roots(env: dict[str, str] | None = None) -> list[Path]:
     if custom:
         return [Path(p).expanduser() for p in custom.split(os.pathsep) if p.strip()]
     try:
-        listed = _paths_from(config_file(env).read_text(encoding="utf-8", errors="replace")[:8192])
+        listed = _paths_from(_read_head(config_file(env), MAX_CONFIG_BYTES))
     except OSError:
         listed = []
     if listed:
@@ -143,20 +160,62 @@ def default_roots(env: dict[str, str] | None = None) -> list[Path]:
     return [Path.cwd()] + [home / name for name in COMMON_ROOTS]
 
 
-def _git(path: Path, *args: str) -> str:
-    env = {
+_SAFE_FLAGS = (
+    "-c", "core.fsmonitor=false",  # no file system monitor program
+    "-c", "core.hooksPath=/dev/null",  # no hooks
+    "-c", "protocol.allow=never",  # no network, even for a partial clone that misses objects
+    "-c", "core.attributesFile=/dev/null",
+)
+_FILTER_KEY = re.compile(r"^filter\.(.+)\.(?:clean|smudge|process)$")
+
+
+def _env() -> dict:
+    return {
         "PATH": os.environ.get("PATH", ""),
         "HOME": os.environ.get("HOME", ""),
         "LC_ALL": "C",
         "GIT_OPTIONAL_LOCKS": "0",  # never write to the repo, not even the index
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_NO_LAZY_FETCH": "1",  # git 2.44+: never fetch missing objects
     }
-    cmd = ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C", str(path), *args]
-    out = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=GIT_TIMEOUT, stdin=subprocess.DEVNULL)
+
+
+def _run(path: Path, args: list, timeout: float = GIT_TIMEOUT) -> str:
+    cmd = ["git", *_SAFE_FLAGS, "-C", str(path), *args]
+    out = subprocess.run(cmd, capture_output=True, text=True, env=_env(), timeout=timeout, stdin=subprocess.DEVNULL)
     if out.returncode != 0:
         raise RuntimeError((out.stderr.strip().splitlines() or ["git failed"])[0])
     return out.stdout
+
+
+def _no_filters(path: Path, timeout: float = GIT_TIMEOUT) -> list:
+    """`-c` flags that switch off every content filter the repo's config names.
+
+    `git status` runs a filter's `clean` command when it compares a file, so a
+    filter in a repo's config could make a read start a program. Reading the
+    config itself starts nothing.
+    """
+    try:
+        listed = _run(path, ["config", "--name-only", "--get-regexp", r"^filter\."], timeout)
+    except (RuntimeError, OSError, subprocess.TimeoutExpired):
+        return []  # no filters (git exits 1 when nothing matches)
+    names = sorted({m.group(1) for m in map(_FILTER_KEY.match, listed.splitlines()) if m})
+    flags: list = []
+    for name in names[:50]:
+        for kind in ("clean", "smudge", "process"):
+            flags += ["-c", f"filter.{name}.{kind}="]
+    return flags
+
+
+def _git(path: Path, *args: str, timeout: float = GIT_TIMEOUT) -> str:
+    """Run a read-only git command with filters, hooks, monitors and network off."""
+    return _run(path, [*_no_filters(path, timeout), *args], timeout)
+
+
+def time_left(deadline: float) -> float:
+    """A git timeout that keeps a refresh near its budget: what is left, at least half a second."""
+    return max(0.5, min(GIT_TIMEOUT, deadline - time.monotonic()))
 
 
 def parse_status(text: str, info: RepoInfo) -> None:
@@ -180,11 +239,16 @@ def parse_status(text: str, info: RepoInfo) -> None:
             info.changed += 1
 
 
-def read_repo(path: Path) -> RepoInfo:
+def read_repo(path: Path, deadline: float | None = None) -> RepoInfo:
     info = RepoInfo(name=path.name, path=str(path))
+
+    def left() -> float:
+        return GIT_TIMEOUT if deadline is None else time_left(deadline)
+
     try:
-        parse_status(_git(path, "status", "--porcelain=v2", "--branch", "--no-renames"), info)
-        log = _git(path, "log", "-1", "--format=%ct%x1f%s").strip()
+        status = _git(path, "status", "--porcelain=v2", "--branch", "--no-renames", "--ignore-submodules=all", timeout=left())
+        parse_status(status, info)
+        log = _git(path, "log", "-1", "--format=%ct%x1f%s", timeout=left()).strip()
         if log:
             stamp, _, subject = log.partition("\x1f")
             info.last_commit, info.subject = float(stamp), subject
@@ -223,7 +287,7 @@ class GitPanel(Panel):
         for path in sorted(self._paths, key=lambda p: self._seen.get(p, (0.0, None))[0]):
             if time.monotonic() > deadline:
                 break
-            self._seen[path] = (time.monotonic(), read_repo(path))
+            self._seen[path] = (time.monotonic(), read_repo(path, deadline))
         self._seen = {p: v for p, v in self._seen.items() if p in self._paths}
         repos = [info for _, info in self._seen.values()]
         repos.sort(key=lambda r: r.last_commit or 0, reverse=True)

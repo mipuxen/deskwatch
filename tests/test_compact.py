@@ -73,7 +73,7 @@ def test_strip_has_one_row_per_panel_and_fits_width():
 
 
 def test_status_command_prints_one_line():
-    out = subprocess.run([sys.executable, "-m", "deskwatch", "status", "--panels", "system"], capture_output=True, text=True, timeout=30)
+    out = subprocess.run([sys.executable, "-m", "deskwatch", "status", "--panels", "system"], capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert out.returncode == 0
     assert len(out.stdout.strip().splitlines()) == 1 and "CPU" in out.stdout
 
@@ -84,6 +84,31 @@ def test_compact_once_prints_one_strip_and_exits():
 
     out = subprocess.run(
         [sys.executable, "-m", "deskwatch", "--demo", "--compact", "--once", "--no-color"],
-        capture_output=True, text=True, timeout=30,
+        capture_output=True, text=True, encoding="utf-8", timeout=30,
     )
     assert out.returncode == 0 and "CPU" in out.stdout
+
+
+def test_warm_up_reads_twice_only_where_a_value_needs_two_readings():
+    from deskwatch.compact import warm_up
+    from deskwatch.panel import Panel, PanelWorker
+
+    calls = {"cpu": 0, "git": 0}
+
+    class Cpu(Panel):
+        id, needs_two_samples = "cpu", True
+
+        def collect(self):
+            calls["cpu"] += 1
+
+        def render(self, data, width, height):
+            return ""
+
+    class Git(Cpu):
+        id, needs_two_samples = "git", False
+
+        def collect(self):
+            calls["git"] += 1
+
+    warm_up({"cpu": PanelWorker(Cpu()), "git": PanelWorker(Git())})
+    assert calls == {"cpu": 2, "git": 1}

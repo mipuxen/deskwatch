@@ -42,6 +42,7 @@ class ProcessesPanel(Panel):
     title = "Processes"
     rank = 50
     refresh_interval = 3.0
+    needs_two_samples = True
 
     def __init__(self) -> None:
         self._sampler = ProcSampler()
