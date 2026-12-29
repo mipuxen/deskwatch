@@ -256,3 +256,10 @@ def test_panels_that_do_not_fit_leave_no_click_targets():
     panel_rows = 12 - 1 - 0  # the last row is the status bar; no summary row under 14 rows
     assert all(h.y < panel_rows for h in hits if h.action != "show")
     assert "p7" not in {h.panel_id for h in hits}
+
+
+def test_tab_in_an_enlarged_panel_enlarges_the_next_one():
+    state = DashState(order=["a", "b", "c"])
+    state.apply("enlarge", "a")
+    state.move_selection(1)
+    assert state.selected == "b" and state.visible() == ["b"]

@@ -100,6 +100,11 @@ class DashState:
             self.selected = vis[(vis.index(self.selected) + step) % len(vis)]
         else:
             self.selected = vis[0]
+        if self.enlarged is not None and self.selected is not None:
+            # Only the enlarged panel is on screen: the next panel takes its place,
+            # so the selection never moves to a panel that cannot be seen.
+            self.enlarged = self.selected
+            self.collapsed.discard(self.selected)
 
     def apply(self, action: str, pid: str) -> None:
         if action == "collapse":
