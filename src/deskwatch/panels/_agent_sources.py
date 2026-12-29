@@ -479,7 +479,8 @@ class SharedReader:
 
     def read(self, max_age: float = 0.0) -> list[AgentUsage]:
         with self._lock:
-            if time.monotonic() - self._at > max_age:
+            # max_age 0 always reads: on Windows the clock can show no time passed between two calls.
+            if max_age <= 0 or time.monotonic() - self._at > max_age:
                 self._last = self._reader.read()
                 self._at = time.monotonic()
             return copy.deepcopy(self._last)
