@@ -368,10 +368,10 @@ class UsageReader:
                     _add(fs, ts, tok, now)
             return
 
-        if fs.inode != st.st_ino or st.st_size < fs.offset:  # new or truncated file
-            fs.offset, fs.inode = 0, st.st_ino
-            fs.buckets.clear()
-            fs.seen.clear()
+        if fs.inode != st.st_ino or st.st_size < fs.offset:  # new, rotated or truncated file
+            # Start over: nothing from the old file (usage, last event, limits) is kept.
+            fresh = FileState(inode=st.st_ino)
+            fs.__dict__.update(fresh.__dict__)
         if st.st_size == fs.offset:
             return
         with _open_regular(path) as f:

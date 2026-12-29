@@ -248,3 +248,18 @@ def test_old_message_keys_are_forgotten(tmp_path, monkeypatch):
     monkeypatch.setattr(_agent_sources, "MAX_SEEN", 10)
     r.read()
     assert len(state.seen) == 10
+
+
+def test_a_rotated_log_keeps_nothing_from_the_old_file(tmp_path):
+    from deskwatch.panels._agent_sources import FileState, Limit
+
+    f = tmp_path / "s.jsonl"
+    write(f, [claude_line(1, 100)])
+    r = reader_for(tmp_path)
+    r.read()
+    (state,) = r._state.values()
+    state.limits, state.limits_at, state.last_event = [Limit("5h", 99.0)], 1.0, time.time()
+    state.inode = -1  # as if the file had been replaced
+    f.write_text("")
+    r.read()
+    assert isinstance(state, FileState) and state.limits == [] and state.last_event == 0.0
