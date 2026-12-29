@@ -219,3 +219,16 @@ def test_old_data_after_a_failed_collect_says_it_is_old():
         console.print(render_body(w, 80, 5))
     out = cap.get()
     assert "value 1" in out and "old data" in out and "disk gone" in out
+
+
+def test_once_width_is_honoured_on_a_terminal_too():
+    import argparse
+
+    from deskwatch.app import _once_width
+
+    tty = Console(width=80, file=io.StringIO(), force_terminal=True)
+    pipe = Console(width=80, file=io.StringIO(), force_terminal=False)
+    assert _once_width(argparse.Namespace(width=150), tty) == 150
+    assert _once_width(argparse.Namespace(width=None), tty) == 80
+    assert _once_width(argparse.Namespace(width=None), pipe) == 100
+    assert _once_width(argparse.Namespace(width=10), pipe) == 40

@@ -66,7 +66,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--list", action="store_true", help="list available panels and exit")
     p.add_argument("--panels", metavar="ID,ID", help="show only these panels, in this order")
     p.add_argument("--once", action="store_true", help="print one snapshot and exit (no live mode)")
-    p.add_argument("--width", type=int, default=100, help="with --once: snapshot width in columns")
+    p.add_argument("--width", type=int, default=None, help="with --once: snapshot width in columns (default: terminal width)")
     p.add_argument("--no-color", action="store_true", help="no colors, only bold and dim (NO_COLOR does the same)")
     p.add_argument("--version", action="store_true", help="show the version and where this copy is installed")
     return p
@@ -120,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.compact:
         compact.warm_up(workers)
         if args.once or not console.is_terminal:  # a pipe or --once gets one strip, not a loop
-            width = console.width if console.is_terminal else max(40, args.width)
+            width = _once_width(args, console)
             console.print(compact.strip(workers, width), crop=False, soft_wrap=True)
             return 0
         return compact.run_strip(console, workers)
@@ -130,9 +130,16 @@ def main(argv: list[str] | None = None) -> int:
     return _live(console, state, workers)
 
 
+def _once_width(args: argparse.Namespace, console: Console) -> int:
+    """--width wins when given, also on a terminal; otherwise the terminal's width, or 100."""
+    if args.width is not None:
+        return max(40, args.width)
+    return console.width if console.is_terminal else 100
+
+
 def _once(args: argparse.Namespace, console: Console, state: DashState, workers: dict[str, PanelWorker]) -> int:
     compact.warm_up(workers)
-    width = console.width if console.is_terminal else max(40, args.width)
+    width = _once_width(args, console)
     height = console.height if console.is_terminal else 14 * (len(workers) // 2 + 1)
     screen, _ = compose(state, workers, console, width, height)
     # A snapshot is not a live screen: drop the empty rows under the panels
