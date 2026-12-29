@@ -33,7 +33,7 @@ def test_demo_panels_render_everywhere_without_touching_the_machine(monkeypatch)
 
 
 def test_demo_flag_on_the_command_line():
-    out = subprocess.run([sys.executable, "-m", "deskwatch", "--demo", "status"], capture_output=True, text=True, timeout=30)
+    out = subprocess.run([sys.executable, "-m", "deskwatch", "--demo", "status"], capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert out.returncode == 0
     assert "Codex CLI" in out.stdout and "5h 82%" in out.stdout
 

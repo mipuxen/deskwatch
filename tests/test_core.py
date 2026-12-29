@@ -131,10 +131,10 @@ def test_parse_input():
 
 def test_once_mode_runs():
     out = subprocess.run(
-        [sys.executable, "-m", "deskwatch", "--once"], capture_output=True, text=True, timeout=30
+        [sys.executable, "-m", "deskwatch", "--once"], capture_output=True, text=True, encoding="utf-8", timeout=30
     )
     assert out.returncode == 0 and "System" in out.stdout
-    bad = subprocess.run([sys.executable, "-m", "deskwatch", "--panels", "nope"], capture_output=True, text=True)
+    bad = subprocess.run([sys.executable, "-m", "deskwatch", "--panels", "nope"], capture_output=True, text=True, encoding="utf-8")
     assert bad.returncode == 2
 
 
@@ -159,7 +159,7 @@ def test_mouse_support_detection():
 def test_duplicate_panel_names_are_ignored():
     out = subprocess.run(
         [sys.executable, "-m", "deskwatch", "--once", "--panels", "system,system"],
-        capture_output=True, text=True, timeout=30,
+        capture_output=True, text=True, encoding="utf-8", timeout=30,
     )
     assert out.returncode == 0 and out.stdout.count("System") == 1
 
@@ -198,7 +198,7 @@ def test_system_panel_shows_per_core_bars_when_the_room_it_asked_for_is_given():
 def test_once_snapshot_ends_cleanly():
     out = subprocess.run(
         [sys.executable, "-m", "deskwatch", "--demo", "--once", "--width", "120", "--no-color"],
-        capture_output=True, text=True, timeout=30,
+        capture_output=True, text=True, encoding="utf-8", timeout=30,
     )
     lines = out.stdout.rstrip("\n").splitlines()
     assert out.stdout.endswith("\n")  # the shell prompt starts on its own line

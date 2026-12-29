@@ -149,9 +149,9 @@ def test_layout_stays_aligned_in_every_language(code):
 
 
 def test_cli_language_flag():
-    out = subprocess.run([sys.executable, "-m", "deskwatch", "--demo", "--lang", "ko", "--once"], capture_output=True, text=True, timeout=30)
+    out = subprocess.run([sys.executable, "-m", "deskwatch", "--demo", "--lang", "ko", "--once"], capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert out.returncode == 0 and "시스템" in out.stdout
-    bad = subprocess.run([sys.executable, "-m", "deskwatch", "--lang", "../etc"], capture_output=True, text=True, timeout=30)
+    bad = subprocess.run([sys.executable, "-m", "deskwatch", "--lang", "../etc"], capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert bad.returncode == 2 and "unknown language" in bad.stderr
 
 

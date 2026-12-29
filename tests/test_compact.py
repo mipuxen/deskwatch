@@ -73,7 +73,7 @@ def test_strip_has_one_row_per_panel_and_fits_width():
 
 
 def test_status_command_prints_one_line():
-    out = subprocess.run([sys.executable, "-m", "deskwatch", "status", "--panels", "system"], capture_output=True, text=True, timeout=30)
+    out = subprocess.run([sys.executable, "-m", "deskwatch", "status", "--panels", "system"], capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert out.returncode == 0
     assert len(out.stdout.strip().splitlines()) == 1 and "CPU" in out.stdout
 
@@ -84,7 +84,7 @@ def test_compact_once_prints_one_strip_and_exits():
 
     out = subprocess.run(
         [sys.executable, "-m", "deskwatch", "--demo", "--compact", "--once", "--no-color"],
-        capture_output=True, text=True, timeout=30,
+        capture_output=True, text=True, encoding="utf-8", timeout=30,
     )
     assert out.returncode == 0 and "CPU" in out.stdout
 
