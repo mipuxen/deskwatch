@@ -232,3 +232,13 @@ def test_once_width_is_honoured_on_a_terminal_too():
     assert _once_width(argparse.Namespace(width=None), tty) == 80
     assert _once_width(argparse.Namespace(width=None), pipe) == 100
     assert _once_width(argparse.Namespace(width=10), pipe) == 40
+
+
+def test_a_click_split_over_two_reads_is_one_click():
+    from deskwatch.terminal import split_partial
+
+    done, rest = split_partial("q\x1b[<0;1")
+    assert done == "q" and rest == "\x1b[<0;1"
+    assert parse(rest + "2;3M") == [parse("\x1b[<0;12;3M")[0]]
+    assert split_partial("ab") == ("ab", "")
+    assert split_partial("\x1b") == ("", "\x1b")
