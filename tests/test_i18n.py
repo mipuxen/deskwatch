@@ -175,3 +175,16 @@ def test_columns_never_run_into_each_other_in_any_language(code):
         head = text[0] if height >= 14 else ""
         unit = i18n.t("agents.per_24h", value="").strip()  # the demo CPU can also read 24%, so count the unit text
         assert head.count(unit) <= 1, (code, head)  # "24h" is said once, not twice
+
+
+def test_l_skips_a_pack_that_cannot_be_used(tmp_path, monkeypatch):
+    folder = tmp_path / "deskwatch" / "lang"
+    folder.mkdir(parents=True)
+    (folder / "aa.json").write_text("{not json")
+    env = {"XDG_CONFIG_HOME": str(tmp_path)}
+    monkeypatch.setattr(i18n, "available", lambda env=None: ["en", "aa", "ko"])
+    i18n.setup("en", env)
+    try:
+        assert i18n.next_language(env) == "ko"  # not stuck on English
+    finally:
+        i18n.setup("en")
