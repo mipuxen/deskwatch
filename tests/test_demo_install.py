@@ -1,5 +1,6 @@
 """Tests for demo mode and the installer script."""
 
+import re
 import shutil
 import subprocess
 import sys
@@ -101,13 +102,15 @@ def test_no_color_flag_prints_without_color_codes(capsys, monkeypatch):
     monkeypatch.setenv("FORCE_COLOR", "1")  # make rich emit colors even though the output is captured
     monkeypatch.setenv("COLORTERM", "truecolor")
     assert main(["--demo", "--once", "--width", "100"]) == 0
-    assert "\x1b[38;2;" in capsys.readouterr().out  # colors are on without the flag
+    # Colors are on without the flag (truecolor, or the 16 standard colors where the terminal says it has only those).
+    assert re.search(r"\x1b\[(?:[0-9;]*;)?(?:38;|3[0-7]m|9[0-7]m)", capsys.readouterr().out)
     assert main(["--demo", "--once", "--no-color", "--width", "100"]) == 0
     out = capsys.readouterr().out
     assert "System" in out
-    assert "\x1b[38;" not in out
+    assert not re.search(r"\x1b\[(?:[0-9;]*;)?(?:38;|3[0-7]m|9[0-7]m)", out)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="install.sh is for macOS and Linux; Windows sh shows paths as /c/...")
 def test_installer_warns_about_other_copies_on_path(tmp_path):
     # An older deskwatch earlier on PATH would hide the new one; the scan names it.
     sh = shutil.which("sh")
