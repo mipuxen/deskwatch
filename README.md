@@ -240,6 +240,8 @@ When it is on:
 
 - It sends one fixed, read-only query to `https://api.github.com/graphql` every 2 minutes. No other host is contacted, redirects are
   refused, and nothing on GitHub is ever changed.
+- If you have set a proxy (`HTTPS_PROXY`), the request goes through it, as it does for other programs. The proxy only sees an
+  encrypted connection to `api.github.com`.
 - The token comes from `GH_TOKEN` or `GITHUB_TOKEN`, or else from `gh auth token` if you are signed in to the
   [GitHub CLI](https://cli.github.com). It is kept in memory only: never written to disk, never shown, never put in an error message.
 - What GitHub sends back is size-capped and stripped of control characters before it is drawn.
