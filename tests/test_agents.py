@@ -177,3 +177,18 @@ def test_only_regular_files_are_read_and_the_file_cap_holds(tmp_path):
     names = {p.name for p, _ in find_files([tmp_path], ".jsonl", 0)}
     assert names == {f"s{i}.jsonl" for i in range(5)}
     assert len(find_files([tmp_path], ".jsonl", 0, limit=2)) == 2
+
+
+def test_a_cycle_reads_at_most_its_budget_and_the_rest_comes_next(tmp_path, monkeypatch):
+    from deskwatch.panels import _agent_sources
+
+    lines = [claude_line(i, 100) for i in range(4000)]
+    write(tmp_path / "big.jsonl", lines)
+    size = (tmp_path / "big.jsonl").stat().st_size
+    monkeypatch.setattr(_agent_sources, "MAX_CYCLE_READ", size // 3)
+    r = reader_for(tmp_path)
+    first = r.read()[0].tokens_7d
+    assert 0 < first < 4000 * 200
+    for _ in range(10):
+        total = r.read()[0].tokens_7d
+    assert total == 4000 * 200

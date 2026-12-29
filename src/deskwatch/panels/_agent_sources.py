@@ -28,6 +28,7 @@ WINDOW_DAYS = 7
 MAX_FILES = 2000  # safety cap
 MAX_READ = 8 * 1024 * 1024  # bytes per file per cycle / bir siklda fayldan
 MAX_JSON_FILE = 20 * 1024 * 1024  # whole-file JSON logs larger than this are skipped
+MAX_CYCLE_READ = 64 * 1024 * 1024  # bytes one agent may read per cycle; the rest waits for the next
 
 
 @dataclass
@@ -273,6 +274,7 @@ class UsageReader:
         self.sources = sources if sources is not None else SOURCES
         self.days = max(1, min(WINDOW_DAYS, days))
         self._state: dict[Path, FileState] = {}
+        self._budget = MAX_CYCLE_READ
 
     def read(self, now: float | None = None) -> list[AgentUsage]:
         now = time.time() if now is None else now
@@ -292,13 +294,15 @@ class UsageReader:
                 where=_tilde(roots[0]) if roots else "",
             )
             best_limit_at = 0.0
+            self._budget = MAX_CYCLE_READ
             hourly = [0] * 24
             daily = [0] * WINDOW_DAYS
             for path, st in files:
                 alive.add(path)
                 fs = self._state.setdefault(path, FileState())
                 try:
-                    self._update(src, path, st, fs, now)
+                    if self._budget > 0:
+                        self._update(src, path, st, fs, now)
                 except OSError:
                     continue
                 for hour, tok in fs.buckets.items():
@@ -338,7 +342,9 @@ class UsageReader:
             fs.buckets.clear()
             try:
                 with _open_regular(path) as f:
-                    doc = json.loads(f.read(MAX_JSON_FILE + 1).decode("utf-8", errors="replace"))
+                    raw = f.read(MAX_JSON_FILE + 1)
+                self._budget -= len(raw)
+                doc = json.loads(raw.decode("utf-8", errors="replace"))
             except ValueError:
                 return
             if isinstance(doc, dict):
@@ -354,7 +360,8 @@ class UsageReader:
             return
         with _open_regular(path) as f:
             f.seek(fs.offset)
-            chunk = f.read(MAX_READ)
+            chunk = f.read(min(MAX_READ, max(self._budget, 64 * 1024)))
+        self._budget -= len(chunk)
         end = chunk.rfind(b"\n")
         if end < 0:
             if len(chunk) >= MAX_READ:  # a monster line: skip it
