@@ -246,6 +246,8 @@ When it is on:
   [GitHub CLI](https://cli.github.com). It is kept in memory only: never written to disk, never shown, never put in an error message.
 - What GitHub sends back is size-capped and stripped of control characters before it is drawn.
 - When GitHub cannot be reached, the panel keeps showing the last answer and says it is offline.
+- The totals count all your open PRs, but the query fetches only the 10 most recent, so CI results and the "failing" count cover
+  those 10.
 
 ## Languages
 

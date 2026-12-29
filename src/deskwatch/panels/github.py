@@ -36,7 +36,7 @@ from deskwatch.panel import Panel, sanitize
 API_URL = "https://api.github.com/graphql"
 TIMEOUT = 10.0
 MAX_RESPONSE = 1024 * 1024  # bytes
-MAX_ITEMS = 10
+MAX_ITEMS = 10  # PRs fetched per list; CI status and the failing count only cover these
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_]{20,255}$")
 GH_TIMEOUT = 5.0
 
