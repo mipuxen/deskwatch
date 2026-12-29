@@ -87,3 +87,28 @@ def test_compact_once_prints_one_strip_and_exits():
         capture_output=True, text=True, timeout=30,
     )
     assert out.returncode == 0 and "CPU" in out.stdout
+
+
+def test_warm_up_reads_twice_only_where_a_value_needs_two_readings():
+    from deskwatch.compact import warm_up
+    from deskwatch.panel import Panel, PanelWorker
+
+    calls = {"cpu": 0, "git": 0}
+
+    class Cpu(Panel):
+        id, needs_two_samples = "cpu", True
+
+        def collect(self):
+            calls["cpu"] += 1
+
+        def render(self, data, width, height):
+            return ""
+
+    class Git(Cpu):
+        id, needs_two_samples = "git", False
+
+        def collect(self):
+            calls["git"] += 1
+
+    warm_up({"cpu": PanelWorker(Cpu()), "git": PanelWorker(Git())})
+    assert calls == {"cpu": 2, "git": 1}

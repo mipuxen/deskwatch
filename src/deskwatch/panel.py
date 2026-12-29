@@ -37,6 +37,9 @@ class Panel(ABC):
 
     # Seconds between two `collect` calls.
     refresh_interval: float = 2.0
+    # True when a value (CPU percent) is a difference between two readings, so a
+    # one-shot view must collect twice. The others are read once.
+    needs_two_samples: bool = False
 
     def display_title(self) -> str:
         """The title in the current language (falls back to `title`)."""

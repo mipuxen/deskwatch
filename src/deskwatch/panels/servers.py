@@ -194,6 +194,7 @@ class ServersPanel(Panel):
     title = "Servers"
     rank = 40
     refresh_interval = 5.0
+    needs_two_samples = True
 
     def __init__(self) -> None:
         self._sampler = ProcSampler()
