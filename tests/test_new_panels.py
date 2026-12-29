@@ -156,6 +156,19 @@ def test_commits_today_counts_only_mine_and_only_today(tmp_path):
     assert commits_today(repo, local_midnight(time.time()) - 60) == 1
 
 
+def test_without_a_git_email_no_commits_are_counted(tmp_path, monkeypatch):
+    from deskwatch.panels.today import TodayData, TodayPanel
+
+    monkeypatch.setenv("HOME", str(tmp_path))  # no global git config either
+    repo = tmp_path / "r"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "-c", "user.email=someone@else.com", "-c", "user.name=X", "commit", "-q", "--allow-empty", "-m", "theirs")
+    assert commits_today(repo, local_midnight(time.time()) - 60) is None
+    out = TodayPanel().render(TodayData(no_email=1), 120, 1)
+    assert "user.email" in "".join(r.plain for r in out.renderables)
+
+
 def test_local_midnight_is_today():
     now = time.time()
     m = local_midnight(now)

@@ -63,6 +63,7 @@
   "today.status_label": "BUGUN",
   "today.commits": "commit",
   "today.in_repos": ", {count} ta repoda",
+  "today.no_email": ", {count} ta repoda git user.email yo'q, sanalmadi",
   "today.tokens": "AI token",
   "panel.github.title": "GitHub",
   "github.off": "O'chirilgan. Bu panel internetdan foydalanadi, shuning uchun uni o'zingiz yoqasiz.",

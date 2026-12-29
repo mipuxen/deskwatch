@@ -71,6 +71,8 @@
   "today.commits#one": "commit",
   "today.in_repos": " in {count} repos",
   "today.in_repos#one": " in {count} repo",
+  "today.no_email": " · {count} repos without git user.email, not counted",
+  "today.no_email#one": " · {count} repo without git user.email, not counted",
   "today.tokens": "AI tokens",
   "panel.github.title": "GitHub",
   "github.off": "Off. This panel uses the network, so it waits for you.",

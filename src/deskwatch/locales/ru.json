@@ -73,6 +73,7 @@
   "today.commits#one": "коммит",
   "today.commits#few": "коммита",
   "today.in_repos": " в {count} репо",
+  "today.no_email": " · в {count} репо нет git user.email, не учтены",
   "today.tokens": "ИИ-токенов",
   "panel.github.title": "GitHub",
   "github.off": "Выключено. Панель использует сеть, поэтому ждёт вашего решения.",
