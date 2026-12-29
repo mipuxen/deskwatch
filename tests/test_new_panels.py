@@ -397,3 +397,11 @@ def test_a_reused_pid_does_not_inherit_the_old_process_cpu(monkeypatch):
     stat["text"] = line(50_000, 999)  # same pid, a new process that has used a lot of CPU in its life
     (info,) = sampler._proc({7})
     assert info.cpu == 0.0
+
+
+def test_a_huge_budget_is_ignored_instead_of_crashing():
+    from deskwatch.limits import budgets, parse_amount
+
+    assert parse_amount("9" * 400) == 0
+    assert parse_amount("2M") == 2_000_000
+    assert budgets("claude", {"DESKWATCH_CLAUDE_BUDGET_5H": "9" * 400}) == {}

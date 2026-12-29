@@ -53,6 +53,7 @@ def worst(levels) -> Optional[str]:
 
 
 _AMOUNT = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*([kKmMgG]?)\s*$")
+MAX_AMOUNT = 10**15  # tokens; larger budgets are read as typos
 _SCALE = {"": 1, "k": 1_000, "m": 1_000_000, "g": 1_000_000_000}
 
 
@@ -61,7 +62,9 @@ def parse_amount(text: str) -> int:
     m = _AMOUNT.match(text or "")
     if not m:
         return 0
-    return int(float(m.group(1)) * _SCALE[m.group(2).lower()])
+    value = float(m.group(1)) * _SCALE[m.group(2).lower()]
+    # A number too long for a float becomes infinity; no real budget is that big.
+    return int(value) if value < MAX_AMOUNT else 0
 
 
 def budgets(agent_id: str, env: Optional[Mapping[str, str]] = None) -> dict[str, int]:
