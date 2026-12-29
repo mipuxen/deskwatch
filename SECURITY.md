@@ -9,7 +9,8 @@ deskwatch is built to be safe to run on any machine:
   settings switched off.
 - **Offline by default.** Nothing connects to anything, and the servers panel only reads the system's list of listening sockets. The
   one exception is the GitHub panel, which stays off until you start deskwatch with `--github`. Then it sends one fixed, read-only
-  query to `https://api.github.com/graphql` every 2 minutes and contacts no other host (redirects are refused). Its token comes from
+  query to `https://api.github.com/graphql` every 2 minutes and contacts no other host (redirects are refused; a proxy you set in
+  `HTTPS_PROXY` is used, and sees only an encrypted connection to that host). Its token comes from
   `GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token`, is checked to look like a token, is kept in memory only, and never appears on
   screen or in an error message.
 - **Safe output.** Text that comes from files, processes or repositories is stripped of control characters before it is drawn, so a

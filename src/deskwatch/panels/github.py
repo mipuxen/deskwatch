@@ -36,7 +36,7 @@ from deskwatch.panel import Panel, sanitize
 API_URL = "https://api.github.com/graphql"
 TIMEOUT = 10.0
 MAX_RESPONSE = 1024 * 1024  # bytes
-MAX_ITEMS = 10
+MAX_ITEMS = 10  # PRs fetched per list; CI status and the failing count only cover these
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_]{20,255}$")
 GH_TIMEOUT = 5.0
 
@@ -114,7 +114,7 @@ class PullRequest:
 
 @dataclass
 class GitHubData:
-    state: str = "ok"  # ok | off | no_token | bad_token | rate_limited | offline | error
+    state: str = "ok"  # ok | off | no_token | bad_token | no_access | rate_limited | offline | error
     login: str = ""
     mine: list[PullRequest] = field(default_factory=list)
     mine_total: int = 0
@@ -137,6 +137,13 @@ class ApiError(Exception):
     """A failure with a fixed, token-free state name as its message."""
 
 
+def _rate_limited(headers) -> bool:
+    """GitHub marks a rate limit 403 with these headers; any other 403 is a missing permission."""
+    if headers is None:
+        return False
+    return headers.get("x-ratelimit-remaining") == "0" or headers.get("retry-after") is not None
+
+
 def query(token: str, opener=None) -> dict:
     """POST the fixed read-only query. Raises ApiError with a state name."""
     req = urllib.request.Request(
@@ -156,8 +163,10 @@ def query(token: str, opener=None) -> dict:
     except urllib.error.HTTPError as exc:
         if exc.code == 401:
             raise ApiError("bad_token") from None
-        if exc.code in (403, 429):
+        if exc.code == 429 or (exc.code == 403 and _rate_limited(exc.headers)):
             raise ApiError("rate_limited") from None
+        if exc.code == 403:
+            raise ApiError("no_access") from None
         raise ApiError("error") from None
     except (urllib.error.URLError, http.client.HTTPException, OSError, TimeoutError, ValueError):
         raise ApiError("offline") from None
@@ -169,6 +178,11 @@ def query(token: str, opener=None) -> dict:
         raise ApiError("error") from None
     if not isinstance(doc, dict) or not isinstance(doc.get("data"), dict):
         raise ApiError("error")
+    errors = doc.get("errors")
+    if errors:
+        # A partial answer would show wrong counts (a missing part reads as zero), so it is not used.
+        limited = isinstance(errors, list) and any(isinstance(e, dict) and e.get("type") == "RATE_LIMITED" for e in errors)
+        raise ApiError("rate_limited" if limited else "error")
     return doc["data"]
 
 

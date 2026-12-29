@@ -7,6 +7,7 @@ executed or sent anywhere.
 
 from __future__ import annotations
 
+import codecs
 import os
 import re
 import select
@@ -24,6 +25,22 @@ MOUSE_ON = "\x1b[?1000h\x1b[?1006h"
 MOUSE_OFF = "\x1b[?1006l\x1b[?1000l"
 
 _TOKEN = re.compile(r"\x1b\[<(\d+);(\d+);(\d+)([Mm])|\x1b\[([A-Z])|\x1b(?![\[])|.", re.S)
+
+
+# The start of an escape sequence whose end has not arrived yet.
+_PARTIAL = re.compile(r"\x1b(?:\[(?:<[\d;]*)?)?$")
+
+
+def split_partial(data: str) -> tuple[str, str]:
+    """(complete input, unfinished escape sequence at its end).
+
+    A click or arrow key can arrive in two reads; parsing the first half on
+    its own would turn the rest into stray key presses.
+    """
+    m = _PARTIAL.search(data)
+    if m is None:
+        return data, ""
+    return data[: m.start()], data[m.start() :]
 
 
 @dataclass(frozen=True)
@@ -78,6 +95,8 @@ class Terminal:
     def __init__(self) -> None:
         self._fd = sys.stdin.fileno()
         self._saved = None
+        self._pending = ""  # an escape sequence still waiting for its end
+        self._decoder = codecs.getincrementaldecoder("utf-8")("ignore")  # keeps a split character
 
     @staticmethod
     def supported() -> bool:
@@ -101,5 +120,8 @@ class Terminal:
     def read(self, timeout: float) -> list[Event]:
         ready, _, _ = select.select([self._fd], [], [], timeout)
         if not ready:
-            return []
-        return parse(os.read(self._fd, 4096).decode("utf-8", "ignore"))
+            # Nothing more came: a waiting ESC was the Esc key on its own.
+            data, self._pending = self._pending, ""
+            return parse(data)
+        data, self._pending = split_partial(self._pending + self._decoder.decode(os.read(self._fd, 4096)))
+        return parse(data)

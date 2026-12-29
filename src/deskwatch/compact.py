@@ -19,11 +19,14 @@ SEPARATOR = " │ "
 
 
 def warm_up(workers: dict[str, PanelWorker]) -> None:
-    """Collect twice: CPU percent needs two readings to mean anything."""
+    """Collect every panel once, and a second time only where a value needs two
+    readings (CPU percent). Git, GitHub and the logs are not read twice."""
     for w in workers.values():
         w.collect_once()
-    time.sleep(0.25)
-    for w in workers.values():
+    again = [w for w in workers.values() if w.panel.needs_two_samples]
+    if again:
+        time.sleep(0.25)
+    for w in again:
         w.collect_once()
 
 

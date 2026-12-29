@@ -99,7 +99,7 @@ def test_a_panel_that_raises_in_alert_does_not_break_the_screen():
 
 def test_parse_proc_stat_with_odd_names():
     line = "1234 (my (odd) name) S 1 2 3 4 5 6 7 8 9 10 150 50 0 0 20 0 4 0 100 1000 2500 rest"
-    assert parse_proc_stat(line) == ("my (odd) name", 200, 2500)
+    assert parse_proc_stat(line) == ("my (odd) name", 200, 2500, 100)
     assert parse_proc_stat("garbage") is None
     assert parse_proc_stat("1 (x) S 1 2") is None
 
@@ -154,6 +154,43 @@ def test_commits_today_counts_only_mine_and_only_today(tmp_path):
     _git(repo, "commit", "-q", "--allow-empty", "-m", "old", GIT_AUTHOR_DATE="2020-01-01T00:00:00")
     _git(repo, "-c", "user.email=someone@else.com", "commit", "-q", "--allow-empty", "-m", "theirs")
     assert commits_today(repo, local_midnight(time.time()) - 60) == 1
+
+
+def test_without_a_git_email_no_commits_are_counted(tmp_path, monkeypatch):
+    from deskwatch.panels.today import TodayData, TodayPanel
+
+    monkeypatch.setenv("HOME", str(tmp_path))  # no global git config either
+    repo = tmp_path / "r"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "-c", "user.email=someone@else.com", "-c", "user.name=X", "commit", "-q", "--allow-empty", "-m", "theirs")
+    assert commits_today(repo, local_midnight(time.time()) - 60) is None
+    out = TodayPanel().render(TodayData(no_email=1), 120, 1)
+    assert "user.email" in "".join(r.plain for r in out.renderables)
+
+
+def test_today_reads_repos_in_turns_and_starts_over_at_midnight(tmp_path, monkeypatch):
+    from deskwatch.panels import today
+
+    paths = [tmp_path / f"r{i}" for i in range(4)]
+    seen = []
+
+    def fake(path, since, deadline=None):
+        seen.append(path)
+        return 1
+
+    monkeypatch.setattr(today, "commits_today", fake)
+    monkeypatch.setattr(today, "find_repos", lambda roots: paths)
+    monkeypatch.setattr(today.shutil, "which", lambda name: "/usr/bin/git")
+    monkeypatch.setattr(today, "READ_BUDGET", -1.0)  # time for one repo per refresh
+    panel = today.TodayPanel()
+    panel._reader = type("R", (), {"read": lambda self, max_age=0: []})()
+    for _ in range(4):
+        panel.collect()
+    assert seen == paths  # every repo had its turn
+    assert panel.collect().commits == 4
+    monkeypatch.setattr(today, "local_midnight", lambda now: now + 1)  # the day changed
+    assert panel.collect().commits == 1  # only the repo read since midnight counts
 
 
 def test_local_midnight_is_today():
@@ -249,11 +286,13 @@ def test_query_sends_only_the_fixed_read_only_query_to_github():
 
 @pytest.mark.parametrize("error, state", [
     (urllib.error.HTTPError(github.API_URL, 401, "no", {}, None), "bad_token"),
-    (urllib.error.HTTPError(github.API_URL, 403, "no", {}, None), "rate_limited"),
+    (urllib.error.HTTPError(github.API_URL, 403, "no", {"x-ratelimit-remaining": "0"}, None), "rate_limited"),
+    (urllib.error.HTTPError(github.API_URL, 403, "no", {}, None), "no_access"),
+    (urllib.error.HTTPError(github.API_URL, 429, "slow", {}, None), "rate_limited"),
     (urllib.error.HTTPError(github.API_URL, 302, "moved", {}, None), "error"),
     (urllib.error.URLError("down"), "offline"),
     (TimeoutError(), "offline"),
-], ids=["401", "403", "302", "down", "timeout"])
+], ids=["401", "403-limit", "403-access", "429", "302", "down", "timeout"])
 def test_errors_become_fixed_states_without_the_token(error, state):
     token = "ghp_" + "c" * 36
     with pytest.raises(github.ApiError) as info:
@@ -267,6 +306,16 @@ def test_oversized_or_odd_answers_are_refused():
     for body in (b"x" * (github.MAX_RESPONSE + 10), b"not json", b"[]", b'{"errors": []}'):
         with pytest.raises(github.ApiError):
             github.query(token, FakeOpener(body))
+
+
+def test_a_partial_answer_with_errors_is_not_used():
+    token = "ghp_" + "d" * 36
+    partial = {"data": {"viewer": None, "search": None}, "errors": [{"message": "x"}]}
+    with pytest.raises(github.ApiError, match="^error$"):
+        github.query(token, FakeOpener(json.dumps(partial).encode()))
+    limited = {"data": {}, "errors": [{"type": "RATE_LIMITED", "message": "slow down"}]}
+    with pytest.raises(github.ApiError, match="^rate_limited$"):
+        github.query(token, FakeOpener(json.dumps(limited).encode()))
 
 
 def test_redirects_are_refused():
@@ -297,7 +346,62 @@ def test_panel_keeps_last_answer_when_offline(monkeypatch):
 
 def test_every_github_state_has_texts():
     keys = set(i18n.keys())
-    for state in ("off", "no_token", "bad_token", "rate_limited", "offline", "error"):
+    for state in ("off", "no_token", "bad_token", "no_access", "rate_limited", "offline", "error"):
         assert f"github.{state}" in keys
         if state != "off":
             assert f"github.{state}_short" in keys
+
+
+def test_local_midnight_on_a_summer_time_day():
+    import os
+
+    if not hasattr(time, "tzset"):
+        pytest.skip("no tzset on this platform")
+    old = os.environ.get("TZ")
+    os.environ["TZ"] = "Europe/Berlin"
+    time.tzset()
+    try:
+        # 2026-03-29: clocks go from 02:00 to 03:00. At 12:00 local, midnight was 11 hours ago, not 12.
+        noon = time.mktime((2026, 3, 29, 12, 0, 0, 0, 0, -1))
+        m = local_midnight(noon)
+        assert time.localtime(m)[:6] == (2026, 3, 29, 0, 0, 0)
+        assert noon - m == 11 * 3600
+    finally:
+        if old is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = old
+        time.tzset()
+
+
+def test_a_reused_pid_does_not_inherit_the_old_process_cpu(monkeypatch):
+    from deskwatch.panels import _procs
+
+    stat = {"text": ""}
+
+    class FakePath:
+        def __init__(self, p):
+            pass
+
+        def read_text(self, errors=None):
+            return stat["text"]
+
+    def line(ticks, start):
+        return f"7 (p) S 1 2 3 4 5 6 7 8 9 10 {ticks} 0 0 0 20 0 1 0 {start} 1000 10 rest"
+
+    monkeypatch.setattr(_procs, "Path", FakePath)
+    sampler = ProcSampler()
+    stat["text"] = line(100, 5)
+    sampler._proc({7})
+    sampler._prev_at -= 1.0  # one second later
+    stat["text"] = line(50_000, 999)  # same pid, a new process that has used a lot of CPU in its life
+    (info,) = sampler._proc({7})
+    assert info.cpu == 0.0
+
+
+def test_a_huge_budget_is_ignored_instead_of_crashing():
+    from deskwatch.limits import budgets, parse_amount
+
+    assert parse_amount("9" * 400) == 0
+    assert parse_amount("2M") == 2_000_000
+    assert budgets("claude", {"DESKWATCH_CLAUDE_BUDGET_5H": "9" * 400}) == {}

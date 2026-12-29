@@ -12,9 +12,13 @@ Claude: the local logs do not contain plan limits, so only usage is shown.
 
 from __future__ import annotations
 
+import copy
 import json
+import math
 import os
 import re
+import stat
+import threading
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -23,10 +27,13 @@ from pathlib import Path
 from typing import Callable
 
 HOUR = 3600
+BUCKET = 60  # usage is kept per minute, so a "last 5 hours" total is off by a minute at most
+FUTURE_SLACK = 300  # events stamped further ahead than this (a wrong clock) are not counted
 WINDOW_DAYS = 7
 MAX_FILES = 2000  # safety cap
 MAX_READ = 8 * 1024 * 1024  # bytes per file per cycle / bir siklda fayldan
 MAX_JSON_FILE = 20 * 1024 * 1024  # whole-file JSON logs larger than this are skipped
+MAX_CYCLE_READ = 64 * 1024 * 1024  # bytes one agent may read per cycle; the rest waits for the next
 
 
 @dataclass
@@ -43,7 +50,7 @@ class Limit:
 class FileState:
     offset: int = 0
     inode: int | None = None
-    buckets: dict[int, int] = field(default_factory=dict)  # hour epoch -> tokens
+    buckets: dict[int, int] = field(default_factory=dict)  # minute epoch -> tokens
     seen: dict[str, tuple[float, int]] = field(default_factory=dict)  # message key -> (time, tokens counted)
     last_event: float = 0.0
     limits: list[Limit] = field(default_factory=list)
@@ -109,7 +116,13 @@ def codex_event(obj: dict) -> tuple[float, int, str | None] | None:
     if not isinstance(last, dict):
         return None
     tokens = _int(last.get("input_tokens")) + _int(last.get("output_tokens"))
-    return ts, tokens, None
+    # Codex can write the same token_count event twice. The running total in the
+    # event tells them apart: the same total means no new tokens.
+    total = info.get("total_token_usage")
+    key = None
+    if isinstance(total, dict) and _int(total.get("total_tokens")):
+        key = f"total:{_int(total.get('total_tokens'))}"
+    return ts, tokens, key
 
 
 def codex_limits(obj: dict, now: float) -> list[Limit] | None:
@@ -119,6 +132,10 @@ def codex_limits(obj: dict, now: float) -> list[Limit] | None:
     rl = payload.get("rate_limits")
     if not isinstance(rl, dict):
         return None
+    # A reset given as "in N seconds" counts from when the event was written,
+    # not from when deskwatch reads it.
+    written = parse_ts(obj.get("timestamp"))
+    base = written if written is not None and math.isfinite(written) else now
     out = []
     for key, label in (("primary", "5h"), ("secondary", "weekly")):
         w = rl.get(key)
@@ -126,7 +143,7 @@ def codex_limits(obj: dict, now: float) -> list[Limit] | None:
             continue
         reset = None
         if isinstance(w.get("resets_in_seconds"), (int, float)):
-            reset = now + float(w["resets_in_seconds"])
+            reset = base + float(w["resets_in_seconds"])
         elif isinstance(w.get("resets_at"), (int, float)):
             reset = float(w["resets_at"])
         if isinstance(w.get("window_minutes"), (int, float)):
@@ -197,16 +214,22 @@ SOURCES: list[Source] = [
 ]
 
 
-def find_files(roots: list[Path], suffix: str, since: float) -> list[tuple[Path, os.stat_result]]:
-    """Recently modified regular files. Symlinks are not followed.
+def find_files(roots: list[Path], suffix: str, since: float, limit: int = MAX_FILES) -> list[tuple[Path, os.stat_result]]:
+    """Recently modified regular files, at most `limit`.
+
+    Symlinks below the roots are not followed, and only regular files are
+    kept: a named pipe or a device could block a read. (A root folder itself
+    may be a symlink, for example a ~/.claude kept in a dotfiles repo.)
     """
     found: list[tuple[Path, os.stat_result]] = []
     stack = [r for r in roots if r.is_dir()]
-    while stack and len(found) < MAX_FILES:
+    while stack and len(found) < limit:
         d = stack.pop()
         try:
             with os.scandir(d) as it:
                 for e in it:
+                    if len(found) >= limit:
+                        break
                     try:
                         if e.is_symlink():
                             continue
@@ -214,13 +237,31 @@ def find_files(roots: list[Path], suffix: str, since: float) -> list[tuple[Path,
                             stack.append(Path(e.path))
                         elif e.name.endswith(suffix):
                             st = e.stat(follow_symlinks=False)
-                            if st.st_mtime >= since:
+                            if stat.S_ISREG(st.st_mode) and st.st_mtime >= since:
                                 found.append((Path(e.path), st))
                     except OSError:
                         continue
         except OSError:
             continue
     return found
+
+
+def _open_regular(path: Path):
+    """Open a file for reading only if it is still a regular file and not a symlink.
+
+    The type is checked again on the open file, so a file swapped for a pipe
+    after the scan can neither block nor be read.
+    """
+    # O_BINARY: on Windows a plain open turns \r\n into \n, and byte offsets would drift.
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError(f"not a regular file: {path.name}")
+        return os.fdopen(fd, "rb")
+    except BaseException:
+        os.close(fd)
+        raise
 
 
 @dataclass
@@ -249,6 +290,7 @@ class UsageReader:
         self.sources = sources if sources is not None else SOURCES
         self.days = max(1, min(WINDOW_DAYS, days))
         self._state: dict[Path, FileState] = {}
+        self._budget = MAX_CYCLE_READ
 
     def read(self, now: float | None = None) -> list[AgentUsage]:
         now = time.time() if now is None else now
@@ -268,30 +310,35 @@ class UsageReader:
                 where=_tilde(roots[0]) if roots else "",
             )
             best_limit_at = 0.0
+            self._budget = MAX_CYCLE_READ
             hourly = [0] * 24
             daily = [0] * WINDOW_DAYS
             for path, st in files:
                 alive.add(path)
                 fs = self._state.setdefault(path, FileState())
                 try:
-                    self._update(src, path, st, fs, now)
+                    if self._budget > 0:
+                        self._update(src, path, st, fs, now)
                 except OSError:
                     continue
-                for hour, tok in fs.buckets.items():
-                    age = now - hour
-                    if age < 5 * HOUR + HOUR:  # bucket start within 5h (+ bucket width)
+                _prune(fs, now - WINDOW_DAYS * 86400 - BUCKET)
+                for minute, tok in fs.buckets.items():
+                    age = now - minute
+                    if age < 0:  # a little ahead of this clock (within FUTURE_SLACK): count it as now
+                        age = 0.0
+                    if age <= 5 * HOUR:  # the minute starts inside the window
                         usage.tokens_5h += tok
-                    if age < 24 * HOUR + HOUR:
+                    if age <= 24 * HOUR:
                         usage.tokens_24h += tok
-                    slot = int((now - hour) // HOUR)
-                    if 0 <= slot < 24:
+                    slot = int(age // HOUR)
+                    if slot < 24:
                         hourly[23 - slot] += tok
-                    day_slot = int((now - hour) // 86400)
-                    if 0 <= day_slot < WINDOW_DAYS:
+                    day_slot = int(age // 86400)
+                    if day_slot < WINDOW_DAYS:
                         daily[WINDOW_DAYS - 1 - day_slot] += tok
-                    if age < WINDOW_DAYS * 86400:
+                    if age <= WINDOW_DAYS * 86400:
                         usage.tokens_7d += tok
-                    if hour + HOUR > midnight:  # the hour overlaps today
+                    if minute >= midnight:
                         usage.tokens_today += tok
                 usage.last_event = max(usage.last_event, fs.last_event)
                 if fs.limits and fs.limits_at > best_limit_at:
@@ -310,26 +357,34 @@ class UsageReader:
         if src.whole_file_json is not None:
             if fs.offset == st.st_mtime_ns or st.st_size > MAX_JSON_FILE:
                 return
-            fs.offset = st.st_mtime_ns
-            fs.buckets.clear()
             try:
-                doc = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+                with _open_regular(path) as f:
+                    raw = f.read(MAX_JSON_FILE + 1)
+                self._budget -= len(raw)
+                doc = json.loads(raw.decode("utf-8", errors="replace"))
             except ValueError:
+                return  # probably being written right now: keep the last good numbers, try again later
+            if not isinstance(doc, dict):
                 return
-            if isinstance(doc, dict):
+            fresh = FileState(offset=st.st_mtime_ns)
+            try:
                 for ts, tok in src.whole_file_json(doc):
-                    _add(fs, ts, tok)
+                    _add(fresh, ts, tok, now)
+            except (TypeError, ValueError, OverflowError, AttributeError):
+                return
+            fs.offset, fs.buckets, fs.last_event = fresh.offset, fresh.buckets, fresh.last_event
             return
 
-        if fs.inode != st.st_ino or st.st_size < fs.offset:  # new or truncated file
-            fs.offset, fs.inode = 0, st.st_ino
-            fs.buckets.clear()
-            fs.seen.clear()
+        if fs.inode != st.st_ino or st.st_size < fs.offset:  # new, rotated or truncated file
+            # Start over: nothing from the old file (usage, last event, limits) is kept.
+            fresh = FileState(inode=st.st_ino)
+            fs.__dict__.update(fresh.__dict__)
         if st.st_size == fs.offset:
             return
-        with open(path, "rb") as f:
+        with _open_regular(path) as f:
             f.seek(fs.offset)
-            chunk = f.read(MAX_READ)
+            chunk = f.read(min(MAX_READ, max(self._budget, 64 * 1024)))
+        self._budget -= len(chunk)
         end = chunk.rfind(b"\n")
         if end < 0:
             if len(chunk) >= MAX_READ:  # a monster line: skip it
@@ -343,29 +398,53 @@ class UsageReader:
                 continue
             if not isinstance(obj, dict):
                 continue
-            if src.event:
-                ev = src.event(obj)
-                if ev:
-                    ts, tok, key = ev
-                    if key is not None:
-                        # A message can be logged several times while it streams.
-                        # Count it once, and keep the largest usage that was logged.
-                        first_ts, counted = fs.seen.get(key, (ts, 0))
-                        fs.seen[key] = (first_ts, max(counted, tok))
-                        if tok > counted:
-                            _add(fs, first_ts, tok - counted)
-                        continue
-                    _add(fs, ts, tok)
-            if src.limits:
-                lim = src.limits(obj, now)
-                if lim:
-                    fs.limits, fs.limits_at = lim, parse_ts(obj.get("timestamp")) or now
+            try:
+                self._line(src, obj, fs, now)
+            except (TypeError, ValueError, OverflowError, AttributeError):
+                continue  # one odd line never costs the lines after it
+
+    def _line(self, src: Source, obj: dict, fs: FileState, now: float) -> None:
+        if src.event:
+            ev = src.event(obj)
+            if ev:
+                ts, tok, key = ev
+                if key is not None:
+                    # A message can be logged several times while it streams.
+                    # Count it once, and keep the largest usage that was logged.
+                    first_ts, counted = fs.seen.get(key, (ts, 0))
+                    fs.seen[key] = (first_ts, max(counted, tok))
+                    if tok > counted:
+                        _add(fs, first_ts, tok - counted, now)
+                    return
+                _add(fs, ts, tok, now)
+        if src.limits:
+            lim = src.limits(obj, now)
+            if lim:
+                fs.limits, fs.limits_at = lim, parse_ts(obj.get("timestamp")) or now
+
+
+MAX_SEEN = 20000  # message keys remembered per file
+
+
+def _prune(fs: FileState, before: float) -> None:
+    """Forget usage and message keys older than the longest window, so a
+    dashboard that runs for weeks does not keep growing."""
+    for minute in [m for m in fs.buckets if m < before]:
+        del fs.buckets[minute]
+    old = [k for k, (first, _) in fs.seen.items() if first < before]
+    for k in old:
+        del fs.seen[k]
+    if len(fs.seen) > MAX_SEEN:  # keep the newest keys
+        keep = sorted(fs.seen.items(), key=lambda kv: kv[1][0])[-MAX_SEEN:]
+        fs.seen = dict(keep)
 
 
 def local_midnight(now: float) -> float:
     """Epoch seconds of the start of today in the local time zone."""
     lt = time.localtime(now)
-    return now - (lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec) - (now % 1)
+    # mktime asks the time zone rules, so a day that changed to or from summer
+    # time still starts at its real midnight (subtracting hours would be off by one).
+    return time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
 
 
 def _tilde(path: Path) -> str:
@@ -376,7 +455,44 @@ def _tilde(path: Path) -> str:
         return str(path)
 
 
-def _add(fs: FileState, ts: float, tokens: int) -> None:
-    hour = int(ts // HOUR * HOUR)
-    fs.buckets[hour] = fs.buckets.get(hour, 0) + tokens
+def _add(fs: FileState, ts: float, tokens: int, now: float) -> None:
+    if not math.isfinite(ts) or ts > now + FUTURE_SLACK:
+        return
+    minute = int(ts // BUCKET * BUCKET)
+    fs.buckets[minute] = fs.buckets.get(minute, 0) + tokens
     fs.last_event = max(fs.last_event, ts)
+
+
+class SharedReader:
+    """One UsageReader for every panel that needs the agents' logs.
+
+    The agents and today panels both need the same numbers; reading the logs
+    once for both halves the disk work. Panels run on their own threads, so
+    the reader is behind a lock, and an answer younger than `max_age` is reused.
+    """
+
+    def __init__(self) -> None:
+        self._reader = UsageReader()
+        self._lock = threading.Lock()
+        self._last: list[AgentUsage] = []
+        self._at = float("-inf")
+
+    def read(self, max_age: float = 0.0) -> list[AgentUsage]:
+        with self._lock:
+            # max_age 0 always reads: on Windows the clock can show no time passed between two calls.
+            if max_age <= 0 or time.monotonic() - self._at > max_age:
+                self._last = self._reader.read()
+                self._at = time.monotonic()
+            return copy.deepcopy(self._last)
+
+
+_shared: SharedReader | None = None
+_shared_lock = threading.Lock()
+
+
+def shared_reader() -> SharedReader:
+    global _shared
+    with _shared_lock:
+        if _shared is None:
+            _shared = SharedReader()
+        return _shared
