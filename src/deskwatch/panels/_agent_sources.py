@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -197,16 +198,22 @@ SOURCES: list[Source] = [
 ]
 
 
-def find_files(roots: list[Path], suffix: str, since: float) -> list[tuple[Path, os.stat_result]]:
-    """Recently modified regular files. Symlinks are not followed.
+def find_files(roots: list[Path], suffix: str, since: float, limit: int = MAX_FILES) -> list[tuple[Path, os.stat_result]]:
+    """Recently modified regular files, at most `limit`.
+
+    Symlinks below the roots are not followed, and only regular files are
+    kept: a named pipe or a device could block a read. (A root folder itself
+    may be a symlink, for example a ~/.claude kept in a dotfiles repo.)
     """
     found: list[tuple[Path, os.stat_result]] = []
     stack = [r for r in roots if r.is_dir()]
-    while stack and len(found) < MAX_FILES:
+    while stack and len(found) < limit:
         d = stack.pop()
         try:
             with os.scandir(d) as it:
                 for e in it:
+                    if len(found) >= limit:
+                        break
                     try:
                         if e.is_symlink():
                             continue
@@ -214,13 +221,30 @@ def find_files(roots: list[Path], suffix: str, since: float) -> list[tuple[Path,
                             stack.append(Path(e.path))
                         elif e.name.endswith(suffix):
                             st = e.stat(follow_symlinks=False)
-                            if st.st_mtime >= since:
+                            if stat.S_ISREG(st.st_mode) and st.st_mtime >= since:
                                 found.append((Path(e.path), st))
                     except OSError:
                         continue
         except OSError:
             continue
     return found
+
+
+def _open_regular(path: Path):
+    """Open a file for reading only if it is still a regular file and not a symlink.
+
+    The type is checked again on the open file, so a file swapped for a pipe
+    after the scan can neither block nor be read.
+    """
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError(f"not a regular file: {path.name}")
+        return os.fdopen(fd, "rb")
+    except BaseException:
+        os.close(fd)
+        raise
 
 
 @dataclass
@@ -313,7 +337,8 @@ class UsageReader:
             fs.offset = st.st_mtime_ns
             fs.buckets.clear()
             try:
-                doc = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+                with _open_regular(path) as f:
+                    doc = json.loads(f.read(MAX_JSON_FILE + 1).decode("utf-8", errors="replace"))
             except ValueError:
                 return
             if isinstance(doc, dict):
@@ -327,7 +352,7 @@ class UsageReader:
             fs.seen.clear()
         if st.st_size == fs.offset:
             return
-        with open(path, "rb") as f:
+        with _open_regular(path) as f:
             f.seek(fs.offset)
             chunk = f.read(MAX_READ)
         end = chunk.rfind(b"\n")

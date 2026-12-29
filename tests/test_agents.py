@@ -159,3 +159,21 @@ def test_a_short_panel_keeps_the_limit_that_warns_in_view():
     with console.capture() as cap:
         console.print(AgentsPanel().render([calm, close], 58, 30))
     assert cap.get().index("Claude Code") < cap.get().index("Codex CLI")  # with room, the order stays
+
+
+def test_only_regular_files_are_read_and_the_file_cap_holds(tmp_path):
+    import os
+
+    import pytest
+
+    from deskwatch.panels._agent_sources import find_files
+
+    if not hasattr(os, "mkfifo"):
+        pytest.skip("no named pipes on this system")
+    for i in range(5):
+        (tmp_path / f"s{i}.jsonl").write_text("{}\n")
+    os.mkfifo(tmp_path / "pipe.jsonl")
+    (tmp_path / "link.jsonl").symlink_to(tmp_path / "s0.jsonl")
+    names = {p.name for p, _ in find_files([tmp_path], ".jsonl", 0)}
+    assert names == {f"s{i}.jsonl" for i in range(5)}
+    assert len(find_files([tmp_path], ".jsonl", 0, limit=2)) == 2
