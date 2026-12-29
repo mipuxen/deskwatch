@@ -13,6 +13,7 @@ Claude: the local logs do not contain plan limits, so only usage is shown.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import stat
@@ -24,6 +25,8 @@ from pathlib import Path
 from typing import Callable
 
 HOUR = 3600
+BUCKET = 60  # usage is kept per minute, so a "last 5 hours" total is off by a minute at most
+FUTURE_SLACK = 300  # events stamped further ahead than this (a wrong clock) are not counted
 WINDOW_DAYS = 7
 MAX_FILES = 2000  # safety cap
 MAX_READ = 8 * 1024 * 1024  # bytes per file per cycle / bir siklda fayldan
@@ -45,7 +48,7 @@ class Limit:
 class FileState:
     offset: int = 0
     inode: int | None = None
-    buckets: dict[int, int] = field(default_factory=dict)  # hour epoch -> tokens
+    buckets: dict[int, int] = field(default_factory=dict)  # minute epoch -> tokens
     seen: dict[str, tuple[float, int]] = field(default_factory=dict)  # message key -> (time, tokens counted)
     last_event: float = 0.0
     limits: list[Limit] = field(default_factory=list)
@@ -305,21 +308,24 @@ class UsageReader:
                         self._update(src, path, st, fs, now)
                 except OSError:
                     continue
-                for hour, tok in fs.buckets.items():
-                    age = now - hour
-                    if age < 5 * HOUR + HOUR:  # bucket start within 5h (+ bucket width)
+                _prune(fs, now - WINDOW_DAYS * 86400 - BUCKET)
+                for minute, tok in fs.buckets.items():
+                    age = now - minute
+                    if age < 0:  # a little ahead of this clock (within FUTURE_SLACK): count it as now
+                        age = 0.0
+                    if age <= 5 * HOUR:  # the minute starts inside the window
                         usage.tokens_5h += tok
-                    if age < 24 * HOUR + HOUR:
+                    if age <= 24 * HOUR:
                         usage.tokens_24h += tok
-                    slot = int((now - hour) // HOUR)
-                    if 0 <= slot < 24:
+                    slot = int(age // HOUR)
+                    if slot < 24:
                         hourly[23 - slot] += tok
-                    day_slot = int((now - hour) // 86400)
-                    if 0 <= day_slot < WINDOW_DAYS:
+                    day_slot = int(age // 86400)
+                    if day_slot < WINDOW_DAYS:
                         daily[WINDOW_DAYS - 1 - day_slot] += tok
-                    if age < WINDOW_DAYS * 86400:
+                    if age <= WINDOW_DAYS * 86400:
                         usage.tokens_7d += tok
-                    if hour + HOUR > midnight:  # the hour overlaps today
+                    if minute >= midnight:
                         usage.tokens_today += tok
                 usage.last_event = max(usage.last_event, fs.last_event)
                 if fs.limits and fs.limits_at > best_limit_at:
@@ -349,7 +355,7 @@ class UsageReader:
                 return
             if isinstance(doc, dict):
                 for ts, tok in src.whole_file_json(doc):
-                    _add(fs, ts, tok)
+                    _add(fs, ts, tok, now)
             return
 
         if fs.inode != st.st_ino or st.st_size < fs.offset:  # new or truncated file
@@ -385,13 +391,19 @@ class UsageReader:
                         first_ts, counted = fs.seen.get(key, (ts, 0))
                         fs.seen[key] = (first_ts, max(counted, tok))
                         if tok > counted:
-                            _add(fs, first_ts, tok - counted)
+                            _add(fs, first_ts, tok - counted, now)
                         continue
-                    _add(fs, ts, tok)
+                    _add(fs, ts, tok, now)
             if src.limits:
                 lim = src.limits(obj, now)
                 if lim:
                     fs.limits, fs.limits_at = lim, parse_ts(obj.get("timestamp")) or now
+
+
+def _prune(fs: FileState, before: float) -> None:
+    """Forget usage older than the longest window, so a long session does not grow."""
+    for minute in [m for m in fs.buckets if m < before]:
+        del fs.buckets[minute]
 
 
 def local_midnight(now: float) -> float:
@@ -408,7 +420,9 @@ def _tilde(path: Path) -> str:
         return str(path)
 
 
-def _add(fs: FileState, ts: float, tokens: int) -> None:
-    hour = int(ts // HOUR * HOUR)
-    fs.buckets[hour] = fs.buckets.get(hour, 0) + tokens
+def _add(fs: FileState, ts: float, tokens: int, now: float) -> None:
+    if not math.isfinite(ts) or ts > now + FUTURE_SLACK:
+        return
+    minute = int(ts // BUCKET * BUCKET)
+    fs.buckets[minute] = fs.buckets.get(minute, 0) + tokens
     fs.last_event = max(fs.last_event, ts)

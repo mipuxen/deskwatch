@@ -192,3 +192,24 @@ def test_a_cycle_reads_at_most_its_budget_and_the_rest_comes_next(tmp_path, monk
     for _ in range(10):
         total = r.read()[0].tokens_7d
     assert total == 4000 * 200
+
+
+def test_windows_are_exact_to_the_minute_and_future_events_are_not_counted(tmp_path):
+    # each line is 100 + 10 + 90 = 200 tokens
+    write(tmp_path / "s.jsonl", [
+        claude_line(1, 0, offset=5 * 3600 + 40 * 60),  # 5h40m ago: outside 5h (the old hour buckets counted it)
+        claude_line(2, 0, offset=4 * 3600 + 50 * 60),  # inside 5h
+        claude_line(3, 0, offset=24 * 3600 + 40 * 60),  # outside 24h
+        claude_line(4, 0, offset=-2 * 3600),  # stamped two hours in the future: a wrong clock
+    ])
+    (a,) = reader_for(tmp_path).read()
+    assert a.tokens_5h == 100
+    assert a.tokens_24h == 200
+    assert a.tokens_7d == 300
+
+
+def test_a_timestamp_that_cannot_be_used_does_not_stop_the_file(tmp_path):
+    bad = claude_line(1, 100)
+    bad["timestamp"] = 1e400  # infinity after json parsing
+    write(tmp_path / "s.jsonl", [bad, claude_line(2, 100)])
+    assert reader_for(tmp_path).read()[0].tokens_5h == 200
