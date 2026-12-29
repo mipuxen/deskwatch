@@ -263,3 +263,30 @@ def test_tab_in_an_enlarged_panel_enlarges_the_next_one():
     state.apply("enlarge", "a")
     state.move_selection(1)
     assert state.selected == "b" and state.visible() == ["b"]
+
+
+def test_a_crowded_summary_row_keeps_the_warning_in_view():
+    from deskwatch.layout import _header
+
+    class Calm(Ok):
+        def brief(self, data):
+            return "calm " + "x" * 30
+
+    class Loud(Ok):
+        def brief(self, data):
+            return "LIMIT 97%"
+
+        def alert(self, data):
+            return "bad"
+
+    panels = []
+    for i in range(3):
+        p = Calm()
+        p.id = f"c{i}"
+        panels.append(p)
+    loud = Loud()
+    loud.id = "loud"
+    workers = make(*panels, loud)
+    console = Console(width=60, file=io.StringIO())
+    (row, _) = _header(console, workers, ["c0", "c1", "c2", "loud"], 60)
+    assert "LIMIT 97%" in "".join(s.text for s in row)

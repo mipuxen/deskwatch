@@ -314,15 +314,26 @@ def compose(
 def _header(console: Console, workers: dict[str, PanelWorker], ids: list[str], width: int) -> list[Line]:
     """The summary row: every visible panel's short status on one line."""
     parts = [p for p in (status_text(workers[pid], brief=True) for pid in ids) if p.plain]
-    # Wide gaps when everything fits, narrow ones when the row is crowded.
-    for gap in ("   │   ", " │ "):
+
+    def join(parts: list[Text], gap: str) -> Text:
         text = Text(" ")
         for i, part in enumerate(parts):
             if i:
                 text.append(gap, style=theme.FAINT)
             text.append_text(part)
-        if text.cell_len <= width:
-            break
+        return text
+
+    # Wide gaps when everything fits, narrow ones when the row is crowded.
+    text = join(parts, "   │   ")
+    if text.cell_len > width:
+        text = join(parts, " │ ")
+    if text.cell_len > width:
+        # The end of the row will be cut: put the panels that warn first, so a warning is never the part cut off.
+        level = {"bad": 0, "warn": 1}
+        alerts = {pid: level.get(safe_alert(workers[pid]) or "", 2) for pid in ids}
+        order = sorted((pid for pid in ids), key=lambda pid: alerts[pid])
+        parts = [p for p in (status_text(workers[pid], brief=True) for pid in order) if p.plain]
+        text = join(parts, " │ ")
     text.truncate(width, overflow="ellipsis")
     rule = Text("─" * width, style=theme.FAINT)
     out: list[Line] = []
