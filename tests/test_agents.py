@@ -274,3 +274,20 @@ def test_a_line_the_parser_trips_on_does_not_cost_the_lines_after_it(tmp_path):
     write(tmp_path / "s.jsonl", [claude_line(1, 100), {"boom": 1}, claude_line(2, 100)])
     reader = UsageReader([Source("claude", "Claude Code", lambda: [tmp_path], ".jsonl", event=picky)])
     assert reader.read()[0].tokens_5h == 400
+
+
+def test_a_gemini_file_caught_mid_write_keeps_the_last_good_numbers(tmp_path):
+    import os
+
+    gemini = next(s for s in SOURCES if s.id == "gemini")
+    reader = UsageReader([Source("gemini", "Gemini CLI", lambda: [tmp_path], ".json", whole_file_json=gemini.whole_file_json)])
+    f = tmp_path / "chat.json"
+    f.write_text(json.dumps({"messages": [{"type": "gemini", "timestamp": iso(60), "tokens": {"total": 500}}]}))
+    assert reader.read()[0].tokens_5h == 500
+    f.write_text('{"messages": [{"type": "gemini", "tok')  # half written
+    st = f.stat()
+    os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+    assert reader.read()[0].tokens_5h == 500
+    f.write_text(json.dumps({"messages": [{"type": "gemini", "timestamp": iso(60), "tokens": {"total": 700}}]}))
+    os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000))
+    assert reader.read()[0].tokens_5h == 700  # a failed parse did not mark the file as read

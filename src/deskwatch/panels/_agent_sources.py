@@ -354,18 +354,22 @@ class UsageReader:
         if src.whole_file_json is not None:
             if fs.offset == st.st_mtime_ns or st.st_size > MAX_JSON_FILE:
                 return
-            fs.offset = st.st_mtime_ns
-            fs.buckets.clear()
             try:
                 with _open_regular(path) as f:
                     raw = f.read(MAX_JSON_FILE + 1)
                 self._budget -= len(raw)
                 doc = json.loads(raw.decode("utf-8", errors="replace"))
             except ValueError:
+                return  # probably being written right now: keep the last good numbers, try again later
+            if not isinstance(doc, dict):
                 return
-            if isinstance(doc, dict):
+            fresh = FileState(offset=st.st_mtime_ns)
+            try:
                 for ts, tok in src.whole_file_json(doc):
-                    _add(fs, ts, tok, now)
+                    _add(fresh, ts, tok, now)
+            except (TypeError, ValueError, OverflowError, AttributeError):
+                return
+            fs.offset, fs.buckets, fs.last_event = fresh.offset, fresh.buckets, fresh.last_event
             return
 
         if fs.inode != st.st_ino or st.st_size < fs.offset:  # new, rotated or truncated file
