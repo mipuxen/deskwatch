@@ -410,10 +410,20 @@ class UsageReader:
                     fs.limits, fs.limits_at = lim, parse_ts(obj.get("timestamp")) or now
 
 
+MAX_SEEN = 20000  # message keys remembered per file
+
+
 def _prune(fs: FileState, before: float) -> None:
-    """Forget usage older than the longest window, so a long session does not grow."""
+    """Forget usage and message keys older than the longest window, so a
+    dashboard that runs for weeks does not keep growing."""
     for minute in [m for m in fs.buckets if m < before]:
         del fs.buckets[minute]
+    old = [k for k, (first, _) in fs.seen.items() if first < before]
+    for k in old:
+        del fs.seen[k]
+    if len(fs.seen) > MAX_SEEN:  # keep the newest keys
+        keep = sorted(fs.seen.items(), key=lambda kv: kv[1][0])[-MAX_SEEN:]
+        fs.seen = dict(keep)
 
 
 def local_midnight(now: float) -> float:

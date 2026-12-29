@@ -234,3 +234,17 @@ def test_codex_reset_counts_from_the_event_and_repeated_events_count_once(tmp_pa
     write(tmp_path / "s.jsonl", [event(60, 100), event(60, 100), event(30, 200)])
     reader = UsageReader([Source("codex", "Codex CLI", lambda: [tmp_path], ".jsonl", event=codex_event)])
     assert reader.read()[0].tokens_5h == 200  # the repeated first event is counted once
+
+
+def test_old_message_keys_are_forgotten(tmp_path, monkeypatch):
+    from deskwatch.panels import _agent_sources
+
+    write(tmp_path / "s.jsonl", [claude_line(i, 1, offset=8 * 86400) for i in range(50)]
+          + [claude_line(100 + i, 1) for i in range(30)])
+    r = reader_for(tmp_path)
+    r.read()
+    (state,) = r._state.values()
+    assert len(state.seen) == 30  # the keys from 8 days ago are gone
+    monkeypatch.setattr(_agent_sources, "MAX_SEEN", 10)
+    r.read()
+    assert len(state.seen) == 10
