@@ -306,6 +306,16 @@ def test_oversized_or_odd_answers_are_refused():
             github.query(token, FakeOpener(body))
 
 
+def test_a_partial_answer_with_errors_is_not_used():
+    token = "ghp_" + "d" * 36
+    partial = {"data": {"viewer": None, "search": None}, "errors": [{"message": "x"}]}
+    with pytest.raises(github.ApiError, match="^error$"):
+        github.query(token, FakeOpener(json.dumps(partial).encode()))
+    limited = {"data": {}, "errors": [{"type": "RATE_LIMITED", "message": "slow down"}]}
+    with pytest.raises(github.ApiError, match="^rate_limited$"):
+        github.query(token, FakeOpener(json.dumps(limited).encode()))
+
+
 def test_redirects_are_refused():
     handler = github._NoRedirect()
     assert handler.redirect_request(None, None, 302, "Found", {}, "https://evil.example/") is None

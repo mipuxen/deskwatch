@@ -169,6 +169,11 @@ def query(token: str, opener=None) -> dict:
         raise ApiError("error") from None
     if not isinstance(doc, dict) or not isinstance(doc.get("data"), dict):
         raise ApiError("error")
+    errors = doc.get("errors")
+    if errors:
+        # A partial answer would show wrong counts (a missing part reads as zero), so it is not used.
+        limited = isinstance(errors, list) and any(isinstance(e, dict) and e.get("type") == "RATE_LIMITED" for e in errors)
+        raise ApiError("rate_limited" if limited else "error")
     return doc["data"]
 
 
