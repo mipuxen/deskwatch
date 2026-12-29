@@ -82,6 +82,8 @@
   "github.no_token_short": "нет токена",
   "github.bad_token": "GitHub не принял токен. Выполните `gh auth login` снова.",
   "github.bad_token_short": "токен отклонён",
+  "github.no_access": "GitHub отказал в доступе. Проверьте права токена: `gh auth refresh`.",
+  "github.no_access_short": "нет доступа",
   "github.rate_limited": "GitHub просит подождать. Повтор позже.",
   "github.rate_limited_short": "лимит запросов, показан последний ответ",
   "github.offline": "GitHub недоступен. Повтор позже.",

@@ -286,11 +286,13 @@ def test_query_sends_only_the_fixed_read_only_query_to_github():
 
 @pytest.mark.parametrize("error, state", [
     (urllib.error.HTTPError(github.API_URL, 401, "no", {}, None), "bad_token"),
-    (urllib.error.HTTPError(github.API_URL, 403, "no", {}, None), "rate_limited"),
+    (urllib.error.HTTPError(github.API_URL, 403, "no", {"x-ratelimit-remaining": "0"}, None), "rate_limited"),
+    (urllib.error.HTTPError(github.API_URL, 403, "no", {}, None), "no_access"),
+    (urllib.error.HTTPError(github.API_URL, 429, "slow", {}, None), "rate_limited"),
     (urllib.error.HTTPError(github.API_URL, 302, "moved", {}, None), "error"),
     (urllib.error.URLError("down"), "offline"),
     (TimeoutError(), "offline"),
-], ids=["401", "403", "302", "down", "timeout"])
+], ids=["401", "403-limit", "403-access", "429", "302", "down", "timeout"])
 def test_errors_become_fixed_states_without_the_token(error, state):
     token = "ghp_" + "c" * 36
     with pytest.raises(github.ApiError) as info:
@@ -344,7 +346,7 @@ def test_panel_keeps_last_answer_when_offline(monkeypatch):
 
 def test_every_github_state_has_texts():
     keys = set(i18n.keys())
-    for state in ("off", "no_token", "bad_token", "rate_limited", "offline", "error"):
+    for state in ("off", "no_token", "bad_token", "no_access", "rate_limited", "offline", "error"):
         assert f"github.{state}" in keys
         if state != "off":
             assert f"github.{state}_short" in keys

@@ -81,6 +81,8 @@
   "github.no_token_short": "no token",
   "github.bad_token": "GitHub did not accept the token. Run `gh auth login` again.",
   "github.bad_token_short": "token rejected",
+  "github.no_access": "GitHub refused access. Check the token's permissions: `gh auth refresh`.",
+  "github.no_access_short": "no access",
   "github.rate_limited": "GitHub asked to slow down. Trying again later.",
   "github.rate_limited_short": "rate limited, showing the last answer",
   "github.offline": "Cannot reach GitHub. Trying again later.",

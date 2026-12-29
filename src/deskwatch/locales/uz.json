@@ -72,6 +72,8 @@
   "github.no_token_short": "token yo'q",
   "github.bad_token": "GitHub tokenni qabul qilmadi. `gh auth login` ni qayta ishga tushiring.",
   "github.bad_token_short": "token rad etildi",
+  "github.no_access": "GitHub ruxsat bermadi. Token huquqlarini tekshiring: `gh auth refresh`.",
+  "github.no_access_short": "ruxsat yo'q",
   "github.rate_limited": "GitHub so'rovlar chegarasiga yetildi. Keyinroq qayta uriniladi.",
   "github.rate_limited_short": "so'rovlar chegarasi, oxirgi javob ko'rsatilmoqda",
   "github.offline": "GitHub'ga ulanib bo'lmadi. Keyinroq qayta uriniladi.",
