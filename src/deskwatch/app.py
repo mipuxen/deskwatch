@@ -72,7 +72,23 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _utf8_output() -> None:
+    """Make stdout able to print the box and bar characters.
+
+    On Windows a pipe or file gets the old ANSI code page (cp1252), which has no
+    "│" or "●", so `deskwatch status > file` would crash. UTF-8 can print them all.
+    """
+    stream = sys.stdout
+    encoding = (getattr(stream, "encoding", "") or "").lower().replace("-", "")
+    if encoding != "utf8" and hasattr(stream, "reconfigure"):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _utf8_output()
     args = build_parser().parse_args(argv)
     if args.version:
         print(version_text())

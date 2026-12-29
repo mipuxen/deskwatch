@@ -323,3 +323,12 @@ def test_an_error_message_cannot_draw_on_the_terminal():
     w.collect_once()
     err = w.snapshot.error
     assert "\x1b" not in err and "\n" not in err and len(err) <= 200
+
+
+def test_status_prints_to_a_pipe_whatever_its_encoding():
+    import os
+
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252"}  # what a Windows pipe gets
+    out = subprocess.run([sys.executable, "-m", "deskwatch", "--demo", "status"], capture_output=True, timeout=30, env=env)
+    assert out.returncode == 0, out.stderr
+    assert "│".encode() in out.stdout
