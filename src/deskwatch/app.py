@@ -18,7 +18,7 @@ from rich.live import Live
 from deskwatch import __version__, compact, i18n
 from deskwatch.layout import DashState, Screen, compose, hit_test
 from deskwatch.panel import PanelWorker
-from deskwatch.registry import discover
+from deskwatch.registry import discover, plugins_off
 from deskwatch.terminal import Terminal, mouse_supported
 
 
@@ -95,6 +95,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.list:
         for pid, cls in available.items():
             print(f"{pid}\t{cls.title}")
+        for name in plugins_off():
+            print(f"{name}\t(plugin, off: set DESKWATCH_PLUGINS={name} to load it)")
         return 0
 
     if args.panels:

@@ -290,3 +290,25 @@ def test_a_crowded_summary_row_keeps_the_warning_in_view():
     console = Console(width=60, file=io.StringIO())
     (row, _) = _header(console, workers, ["c0", "c1", "c2", "loud"], 60)
     assert "LIMIT 97%" in "".join(s.text for s in row)
+
+
+def test_a_plugin_is_loaded_only_when_named(monkeypatch):
+    from deskwatch import registry
+
+    loaded = []
+
+    class EP:
+        name = "extra"
+
+        def load(self):
+            loaded.append(1)
+            return Ok
+
+    monkeypatch.setattr(registry, "_entry_points", lambda: [EP()])
+    monkeypatch.delenv("DESKWATCH_PLUGINS", raising=False)
+    assert "ok" not in registry.discover() and not loaded
+    assert registry.plugins_off() == ["extra"]
+    monkeypatch.setenv("DESKWATCH_PLUGINS", "extra")
+    assert "ok" in registry.discover() and loaded
+    monkeypatch.setenv("DESKWATCH_PLUGINS", "all")
+    assert registry.plugins_off() == []

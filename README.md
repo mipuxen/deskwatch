@@ -127,6 +127,7 @@ deskwatch needs no config file. Everything below is optional.
 | `DESKWATCH_LIMIT_WARN` | percent from which an AI limit counts as close (default `80`; from `95` it is red) |
 | `DESKWATCH_<AGENT>_BUDGET_5H`, `..._24H` | your own token budget for an agent, for example `DESKWATCH_CLAUDE_BUDGET_5H=2M` |
 | `--github` or `DESKWATCH_GITHUB=1` | turn on the GitHub panel |
+| `DESKWATCH_PLUGINS` | third-party panel plugins to load, by name (comma-separated, or `all`); none by default |
 | `GH_TOKEN`, `GITHUB_TOKEN` | token for the GitHub panel; without one it asks `gh auth token` |
 
 The order of the git settings is: `--git-path` or `DESKWATCH_REPOS`, then the config file, then the current folder
@@ -279,7 +280,7 @@ class MyPanel(Panel):
         return Text(f"answer: {data['answer']}")
 ```
 
-It shows up on the next start. To remove a panel, delete its file. Packages can also provide panels through the `deskwatch.panels` entry point group.
+It shows up on the next start. To remove a panel, delete its file. Packages can also provide panels through the `deskwatch.panels` entry point group. Such a plugin is someone else's code and may not be read-only, so deskwatch loads it only when you name it: `DESKWATCH_PLUGINS=myplugin` (or `all`). `deskwatch --list` shows the installed plugins that are off.
 Each panel runs on its own thread, so a slow or crashing panel only affects its own frame.
 
 ## Privacy and safety
