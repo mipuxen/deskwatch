@@ -114,7 +114,13 @@ def codex_event(obj: dict) -> tuple[float, int, str | None] | None:
     if not isinstance(last, dict):
         return None
     tokens = _int(last.get("input_tokens")) + _int(last.get("output_tokens"))
-    return ts, tokens, None
+    # Codex can write the same token_count event twice. The running total in the
+    # event tells them apart: the same total means no new tokens.
+    total = info.get("total_token_usage")
+    key = None
+    if isinstance(total, dict) and _int(total.get("total_tokens")):
+        key = f"total:{_int(total.get('total_tokens'))}"
+    return ts, tokens, key
 
 
 def codex_limits(obj: dict, now: float) -> list[Limit] | None:
@@ -124,6 +130,10 @@ def codex_limits(obj: dict, now: float) -> list[Limit] | None:
     rl = payload.get("rate_limits")
     if not isinstance(rl, dict):
         return None
+    # A reset given as "in N seconds" counts from when the event was written,
+    # not from when deskwatch reads it.
+    written = parse_ts(obj.get("timestamp"))
+    base = written if written is not None and math.isfinite(written) else now
     out = []
     for key, label in (("primary", "5h"), ("secondary", "weekly")):
         w = rl.get(key)
@@ -131,7 +141,7 @@ def codex_limits(obj: dict, now: float) -> list[Limit] | None:
             continue
         reset = None
         if isinstance(w.get("resets_in_seconds"), (int, float)):
-            reset = now + float(w["resets_in_seconds"])
+            reset = base + float(w["resets_in_seconds"])
         elif isinstance(w.get("resets_at"), (int, float)):
             reset = float(w["resets_at"])
         if isinstance(w.get("window_minutes"), (int, float)):

@@ -213,3 +213,24 @@ def test_a_timestamp_that_cannot_be_used_does_not_stop_the_file(tmp_path):
     bad["timestamp"] = 1e400  # infinity after json parsing
     write(tmp_path / "s.jsonl", [bad, claude_line(2, 100)])
     assert reader_for(tmp_path).read()[0].tokens_5h == 200
+
+
+def test_codex_reset_counts_from_the_event_and_repeated_events_count_once(tmp_path):
+    def event(offset, total):
+        return {
+            "timestamp": iso(offset),
+            "type": "event_msg",
+            "payload": {
+                "type": "token_count",
+                "info": {"last_token_usage": {"input_tokens": 90, "output_tokens": 10},
+                         "total_token_usage": {"total_tokens": total}},
+                "rate_limits": {"primary": {"used_percent": 50, "window_minutes": 300, "resets_in_seconds": 3 * 3600}},
+            },
+        }
+
+    now = time.time()
+    (lim,) = codex_limits(event(2 * 3600, 100), now)
+    assert abs(lim.resets_at - (now + 3600)) < 5  # written 2h ago with 3h to go: 1h left
+    write(tmp_path / "s.jsonl", [event(60, 100), event(60, 100), event(30, 200)])
+    reader = UsageReader([Source("codex", "Codex CLI", lambda: [tmp_path], ".jsonl", event=codex_event)])
+    assert reader.read()[0].tokens_5h == 200  # the repeated first event is counted once
