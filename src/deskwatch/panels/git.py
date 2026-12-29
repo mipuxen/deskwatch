@@ -9,6 +9,7 @@ programs from a repo's own config switched off.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -143,20 +144,57 @@ def default_roots(env: dict[str, str] | None = None) -> list[Path]:
     return [Path.cwd()] + [home / name for name in COMMON_ROOTS]
 
 
-def _git(path: Path, *args: str) -> str:
-    env = {
+_SAFE_FLAGS = (
+    "-c", "core.fsmonitor=false",  # no file system monitor program
+    "-c", "core.hooksPath=/dev/null",  # no hooks
+    "-c", "protocol.allow=never",  # no network, even for a partial clone that misses objects
+    "-c", "core.attributesFile=/dev/null",
+)
+_FILTER_KEY = re.compile(r"^filter\.(.+)\.(?:clean|smudge|process)$")
+
+
+def _env() -> dict:
+    return {
         "PATH": os.environ.get("PATH", ""),
         "HOME": os.environ.get("HOME", ""),
         "LC_ALL": "C",
         "GIT_OPTIONAL_LOCKS": "0",  # never write to the repo, not even the index
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_NO_LAZY_FETCH": "1",  # git 2.44+: never fetch missing objects
     }
-    cmd = ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C", str(path), *args]
-    out = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=GIT_TIMEOUT, stdin=subprocess.DEVNULL)
+
+
+def _run(path: Path, args: list) -> str:
+    cmd = ["git", *_SAFE_FLAGS, "-C", str(path), *args]
+    out = subprocess.run(cmd, capture_output=True, text=True, env=_env(), timeout=GIT_TIMEOUT, stdin=subprocess.DEVNULL)
     if out.returncode != 0:
         raise RuntimeError((out.stderr.strip().splitlines() or ["git failed"])[0])
     return out.stdout
+
+
+def _no_filters(path: Path) -> list:
+    """`-c` flags that switch off every content filter the repo's config names.
+
+    `git status` runs a filter's `clean` command when it compares a file, so a
+    filter in a repo's config could make a read start a program. Reading the
+    config itself starts nothing.
+    """
+    try:
+        listed = _run(path, ["config", "--name-only", "--get-regexp", r"^filter\."])
+    except (RuntimeError, OSError, subprocess.TimeoutExpired):
+        return []  # no filters (git exits 1 when nothing matches)
+    names = sorted({m.group(1) for m in map(_FILTER_KEY.match, listed.splitlines()) if m})
+    flags: list = []
+    for name in names[:50]:
+        for kind in ("clean", "smudge", "process"):
+            flags += ["-c", f"filter.{name}.{kind}="]
+    return flags
+
+
+def _git(path: Path, *args: str) -> str:
+    """Run a read-only git command with filters, hooks, monitors and network off."""
+    return _run(path, [*_no_filters(path), *args])
 
 
 def parse_status(text: str, info: RepoInfo) -> None:
@@ -183,7 +221,7 @@ def parse_status(text: str, info: RepoInfo) -> None:
 def read_repo(path: Path) -> RepoInfo:
     info = RepoInfo(name=path.name, path=str(path))
     try:
-        parse_status(_git(path, "status", "--porcelain=v2", "--branch", "--no-renames"), info)
+        parse_status(_git(path, "status", "--porcelain=v2", "--branch", "--no-renames", "--ignore-submodules=all"), info)
         log = _git(path, "log", "-1", "--format=%ct%x1f%s").strip()
         if log:
             stamp, _, subject = log.partition("\x1f")

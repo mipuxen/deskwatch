@@ -3,6 +3,7 @@
 import io
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -217,3 +218,17 @@ def test_changes_and_age_fit_in_a_narrow_panel():
     line = cap.get().splitlines()[0]
     assert line.rstrip().endswith("3d") and "1 conflict 2 changed" in line
     assert "fix/" in line and "…" in line  # the branch is cut, with an ellipsis
+
+
+@needs_git
+def test_a_filter_in_the_repo_config_never_runs(tmp_path):
+    repo = make_repo(tmp_path / "r")
+    marker = tmp_path / "filter-ran"
+    run(repo, "config", "filter.evil.clean", f"sh -c 'touch {marker}; cat'")
+    (repo / ".gitattributes").write_text("*.txt filter=evil\n")
+    (repo / ".git" / "info").mkdir(exist_ok=True)
+    (repo / ".git" / "info" / "attributes").write_text("* filter=evil\n")
+    time.sleep(1.1)
+    (repo / "a.txt").write_text("one")  # same size, newer time: git compares the content
+    info = read_repo(repo)
+    assert not marker.exists() and info.error is None
