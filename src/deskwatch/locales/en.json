@@ -6,6 +6,7 @@
   "bar.restore": " restore: ",
   "common.loading": "loading…",
   "common.no_data": "no data",
+  "common.stale": "old data, last update {age} ago",
   "system.measuring": "CPU   measuring…",
   "system.load": "load",
   "system.up": "up",

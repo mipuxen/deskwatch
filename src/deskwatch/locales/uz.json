@@ -6,6 +6,7 @@
   "bar.restore": " qaytarish: ",
   "common.loading": "yuklanmoqda…",
   "common.no_data": "ma'lumot yo'q",
+  "common.stale": "eski ma'lumot, {age} oldin yangilangan",
   "system.measuring": "CPU   o'lchanmoqda…",
   "system.load": "yuklama",
   "system.up": "ishlash vaqti",

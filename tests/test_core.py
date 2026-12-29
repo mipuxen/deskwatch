@@ -204,3 +204,18 @@ def test_once_snapshot_ends_cleanly():
     assert out.stdout.endswith("\n")  # the shell prompt starts on its own line
     assert lines[-1].strip()  # no empty rows under the panels
     assert "q quit" not in out.stdout  # keys do nothing in a snapshot
+
+
+def test_old_data_after_a_failed_collect_says_it_is_old():
+    from deskwatch.panel import render_body
+
+    p = Ok()
+    w = PanelWorker(p)
+    w.collect_once()
+    p.collect = lambda: (_ for _ in ()).throw(OSError("disk gone"))
+    w.collect_once()
+    console = Console(width=80, file=io.StringIO(), force_terminal=False)
+    with console.capture() as cap:
+        console.print(render_body(w, 80, 5))
+    out = cap.get()
+    assert "value 1" in out and "old data" in out and "disk gone" in out

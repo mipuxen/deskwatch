@@ -6,6 +6,7 @@
   "bar.restore": " 복원: ",
   "common.loading": "불러오는 중…",
   "common.no_data": "데이터 없음",
+  "common.stale": "오래된 데이터, {age} 전 갱신",
   "system.measuring": "CPU   측정 중…",
   "system.load": "부하",
   "system.up": "가동 시간",

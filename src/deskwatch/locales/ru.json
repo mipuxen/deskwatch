@@ -6,6 +6,7 @@
   "bar.restore": " вернуть: ",
   "common.loading": "загрузка…",
   "common.no_data": "нет данных",
+  "common.stale": "устаревшие данные, обновлено {age} назад",
   "system.measuring": "CPU   измерение…",
   "system.load": "нагрузка",
   "system.up": "работает",
