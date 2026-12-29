@@ -169,6 +169,30 @@ def test_without_a_git_email_no_commits_are_counted(tmp_path, monkeypatch):
     assert "user.email" in "".join(r.plain for r in out.renderables)
 
 
+def test_today_reads_repos_in_turns_and_starts_over_at_midnight(tmp_path, monkeypatch):
+    from deskwatch.panels import today
+
+    paths = [tmp_path / f"r{i}" for i in range(4)]
+    seen = []
+
+    def fake(path, since):
+        seen.append(path)
+        return 1
+
+    monkeypatch.setattr(today, "commits_today", fake)
+    monkeypatch.setattr(today, "find_repos", lambda roots: paths)
+    monkeypatch.setattr(today.shutil, "which", lambda name: "/usr/bin/git")
+    monkeypatch.setattr(today, "READ_BUDGET", -1.0)  # time for one repo per refresh
+    panel = today.TodayPanel()
+    panel._reader.read = lambda now=None: []
+    for _ in range(4):
+        panel.collect()
+    assert seen == paths  # every repo had its turn
+    assert panel.collect().commits == 4
+    monkeypatch.setattr(today, "local_midnight", lambda now: now + 1)  # the day changed
+    assert panel.collect().commits == 1  # only the repo read since midnight counts
+
+
 def test_local_midnight_is_today():
     now = time.time()
     m = local_midnight(now)

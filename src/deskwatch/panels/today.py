@@ -67,6 +67,8 @@ class TodayPanel(Panel):
         self._paths: list[Path] = []
         self._scanned = 0.0
         self._counts: dict[Path, int | None] = {}
+        self._read_at: dict[Path, float] = {}  # path -> when its count was last read
+        self._day = 0.0  # the midnight the counts belong to
         # Only today matters here, so the reader looks at one day of logs, not seven.
         self._reader = UsageReader(days=1)
 
@@ -86,15 +88,21 @@ class TodayPanel(Panel):
             self._paths = find_repos(self._roots)
             self._scanned = mono
         since = local_midnight(now)
+        if since != self._day:
+            # A new day: yesterday's counts must not show as today's while repos are re-read.
+            self._day, self._counts, self._read_at = since, {}, {}
         deadline = mono + READ_BUDGET
-        for path in self._paths:
-            if time.monotonic() > deadline:
-                break  # the rest keep their last count until the next refresh
+        # Repos that waited longest go first, so a long list is read in turns, never only its start.
+        for path in sorted(self._paths, key=lambda p: self._read_at.get(p, 0.0)):
+            self._read_at[path] = time.monotonic()
             try:
                 self._counts[path] = commits_today(path, since)
             except (RuntimeError, OSError, subprocess.TimeoutExpired):
-                continue
+                pass
+            if time.monotonic() > deadline:
+                break  # the rest keep their last count until the next refresh
         self._counts = {p: n for p, n in self._counts.items() if p in self._paths}
+        self._read_at = {p: n for p, n in self._read_at.items() if p in self._paths}
         data.no_email = sum(1 for n in self._counts.values() if n is None)
         data.commits = sum(n for n in self._counts.values() if n)
         data.repos = sum(1 for n in self._counts.values() if n)
