@@ -99,7 +99,7 @@ def test_a_panel_that_raises_in_alert_does_not_break_the_screen():
 
 def test_parse_proc_stat_with_odd_names():
     line = "1234 (my (odd) name) S 1 2 3 4 5 6 7 8 9 10 150 50 0 0 20 0 4 0 100 1000 2500 rest"
-    assert parse_proc_stat(line) == ("my (odd) name", 200, 2500)
+    assert parse_proc_stat(line) == ("my (odd) name", 200, 2500, 100)
     assert parse_proc_stat("garbage") is None
     assert parse_proc_stat("1 (x) S 1 2") is None
 
@@ -372,3 +372,28 @@ def test_local_midnight_on_a_summer_time_day():
         else:
             os.environ["TZ"] = old
         time.tzset()
+
+
+def test_a_reused_pid_does_not_inherit_the_old_process_cpu(monkeypatch):
+    from deskwatch.panels import _procs
+
+    stat = {"text": ""}
+
+    class FakePath:
+        def __init__(self, p):
+            pass
+
+        def read_text(self, errors=None):
+            return stat["text"]
+
+    def line(ticks, start):
+        return f"7 (p) S 1 2 3 4 5 6 7 8 9 10 {ticks} 0 0 0 20 0 1 0 {start} 1000 10 rest"
+
+    monkeypatch.setattr(_procs, "Path", FakePath)
+    sampler = ProcSampler()
+    stat["text"] = line(100, 5)
+    sampler._proc({7})
+    sampler._prev_at -= 1.0  # one second later
+    stat["text"] = line(50_000, 999)  # same pid, a new process that has used a lot of CPU in its life
+    (info,) = sampler._proc({7})
+    assert info.cpu == 0.0

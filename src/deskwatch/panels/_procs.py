@@ -43,8 +43,8 @@ def _clock_ticks() -> int:
         return 100
 
 
-def parse_proc_stat(text: str) -> tuple[str, int, int] | None:
-    """(name, CPU ticks used, resident pages) from a /proc/<pid>/stat line.
+def parse_proc_stat(text: str) -> tuple[str, int, int, int] | None:
+    """(name, CPU ticks used, resident pages, start time) from a /proc/<pid>/stat line.
 
     The name sits in parentheses and may itself contain spaces or ")".
     """
@@ -53,8 +53,8 @@ def parse_proc_stat(text: str) -> tuple[str, int, int] | None:
         return None
     rest = text[right + 2 :].split()
     try:
-        # rest[0] is field 3 (state): utime is field 14, stime 15, rss 24.
-        return text[left + 1 : right], int(rest[11]) + int(rest[12]), int(rest[21])
+        # rest[0] is field 3 (state): utime is field 14, stime 15, starttime 22, rss 24.
+        return text[left + 1 : right], int(rest[11]) + int(rest[12]), int(rest[21]), int(rest[19])
     except (IndexError, ValueError):
         return None
 
@@ -81,7 +81,9 @@ class ProcSampler:
     """
 
     def __init__(self) -> None:
-        self._prev: dict[int, int] = {}  # pid -> CPU ticks (Linux /proc)
+        # (pid, start time) -> CPU ticks (Linux /proc). The start time tells a new
+        # process from an old one that had the same pid.
+        self._prev: dict[tuple[int, int], int] = {}
         self._prev_at = 0.0
         self._psutil_procs: dict[int, object] = {}
 
@@ -110,6 +112,8 @@ class ProcSampler:
             # Keep the Process objects: psutil measures CPU since the last call on the same object.
             proc = self._psutil_procs.get(pid)
             try:
+                if proc is not None and not proc.is_running():
+                    proc = None  # the pid now belongs to a new process (is_running compares start times)
                 if proc is None:
                     proc = psutil.Process(pid)
                 with proc.oneshot():
@@ -133,7 +137,7 @@ class ProcSampler:
                 pids = []
         else:
             pids = list(wanted)
-        cur: dict[int, int] = {}
+        cur: dict[tuple[int, int], int] = {}
         out = []
         for pid in pids:
             try:
@@ -142,11 +146,12 @@ class ProcSampler:
                 continue
             if parsed is None:
                 continue
-            name, ticks, pages = parsed
-            cur[pid] = ticks
+            name, ticks, pages, start = parsed
+            key = (pid, start)
+            cur[key] = ticks
             cpu = 0.0
-            if elapsed > 0 and pid in self._prev:
-                cpu = max(0.0, 100.0 * (ticks - self._prev[pid]) / ticks_per_s / elapsed)
+            if elapsed > 0 and key in self._prev:
+                cpu = max(0.0, 100.0 * (ticks - self._prev[key]) / ticks_per_s / elapsed)
             out.append(ProcInfo(pid, name, cpu, pages * page))
         self._prev, self._prev_at = cur, now
         return out
