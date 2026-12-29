@@ -263,3 +263,14 @@ def test_a_rotated_log_keeps_nothing_from_the_old_file(tmp_path):
     f.write_text("")
     r.read()
     assert isinstance(state, FileState) and state.limits == [] and state.last_event == 0.0
+
+
+def test_a_line_the_parser_trips_on_does_not_cost_the_lines_after_it(tmp_path):
+    def picky(obj):
+        if obj.get("boom"):
+            raise TypeError("odd shape")
+        return claude_event(obj)
+
+    write(tmp_path / "s.jsonl", [claude_line(1, 100), {"boom": 1}, claude_line(2, 100)])
+    reader = UsageReader([Source("claude", "Claude Code", lambda: [tmp_path], ".jsonl", event=picky)])
+    assert reader.read()[0].tokens_5h == 400

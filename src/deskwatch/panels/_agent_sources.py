@@ -391,23 +391,29 @@ class UsageReader:
                 continue
             if not isinstance(obj, dict):
                 continue
-            if src.event:
-                ev = src.event(obj)
-                if ev:
-                    ts, tok, key = ev
-                    if key is not None:
-                        # A message can be logged several times while it streams.
-                        # Count it once, and keep the largest usage that was logged.
-                        first_ts, counted = fs.seen.get(key, (ts, 0))
-                        fs.seen[key] = (first_ts, max(counted, tok))
-                        if tok > counted:
-                            _add(fs, first_ts, tok - counted, now)
-                        continue
-                    _add(fs, ts, tok, now)
-            if src.limits:
-                lim = src.limits(obj, now)
-                if lim:
-                    fs.limits, fs.limits_at = lim, parse_ts(obj.get("timestamp")) or now
+            try:
+                self._line(src, obj, fs, now)
+            except (TypeError, ValueError, OverflowError, AttributeError):
+                continue  # one odd line never costs the lines after it
+
+    def _line(self, src: Source, obj: dict, fs: FileState, now: float) -> None:
+        if src.event:
+            ev = src.event(obj)
+            if ev:
+                ts, tok, key = ev
+                if key is not None:
+                    # A message can be logged several times while it streams.
+                    # Count it once, and keep the largest usage that was logged.
+                    first_ts, counted = fs.seen.get(key, (ts, 0))
+                    fs.seen[key] = (first_ts, max(counted, tok))
+                    if tok > counted:
+                        _add(fs, first_ts, tok - counted, now)
+                    return
+                _add(fs, ts, tok, now)
+        if src.limits:
+            lim = src.limits(obj, now)
+            if lim:
+                fs.limits, fs.limits_at = lim, parse_ts(obj.get("timestamp")) or now
 
 
 MAX_SEEN = 20000  # message keys remembered per file
