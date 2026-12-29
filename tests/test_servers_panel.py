@@ -76,3 +76,10 @@ def test_render_empty_and_unavailable_and_long_lists():
 def test_collect_reads_this_machine_without_crashing():
     data = ServersPanel().collect()
     assert all(isinstance(x.port, int) for x in data.listeners)
+
+
+def test_every_port_is_counted_even_past_the_rows_that_fit():
+    many = [Listener(1000 + i, "127.0.0.1", "app", i) for i in range(80)] + [Listener(9999, "0.0.0.0", "db", 99)]
+    data = ServersData(sv._tidy(many))
+    assert ServersPanel().summary(data) == "81 ports open, 1 exposed"
+    assert sum(1 for x in data.listeners if x.exposed) == 1
