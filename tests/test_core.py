@@ -312,3 +312,14 @@ def test_a_plugin_is_loaded_only_when_named(monkeypatch):
     assert "ok" in registry.discover() and loaded
     monkeypatch.setenv("DESKWATCH_PLUGINS", "all")
     assert registry.plugins_off() == []
+
+
+def test_an_error_message_cannot_draw_on_the_terminal():
+    class Nasty(Ok):
+        def collect(self):
+            raise OSError("bad\x1b[2J file\nname " + "x" * 500)
+
+    w = PanelWorker(Nasty())
+    w.collect_once()
+    err = w.snapshot.error
+    assert "\x1b" not in err and "\n" not in err and len(err) <= 200

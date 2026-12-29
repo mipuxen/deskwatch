@@ -125,7 +125,7 @@ class PanelWorker:
             old = self.snapshot
             snap = Snapshot(
                 data=old.data,
-                error=f"{type(exc).__name__}: {exc}",
+                error=_error_text(exc),
                 updated_at=old.updated_at,
             )
         with self._lock:
@@ -161,7 +161,7 @@ def render_body(worker: PanelWorker, width: int, height: int) -> RenderableType:
     try:
         body = worker.panel.render(snap.data, width, max(1, height - stale))
     except Exception as exc:  # noqa: BLE001
-        return Text(f"render error: {type(exc).__name__}: {exc}", style="red")
+        return Text("render error: " + _error_text(exc), style="red")
     if not stale:
         return body
     # The last collect failed: say the numbers below are old, and why.
@@ -169,6 +169,13 @@ def render_body(worker: PanelWorker, width: int, height: int) -> RenderableType:
     note = Text(t("common.stale", age=age(max(60, since))), style="yellow", no_wrap=True, overflow="ellipsis")
     note.append(f" · {snap.error}", style="dim")
     return Group(note, body)
+
+
+def _error_text(exc: BaseException) -> str:
+    """An exception as one short, safe line: a message can hold a file name or
+    output from another program, with line breaks or terminal escape codes."""
+    text = sanitize(f"{type(exc).__name__}: {exc}".replace("\n", " "))
+    return text if len(text) <= 200 else text[:199] + "…"
 
 
 def safe_summary(worker: PanelWorker) -> str:
