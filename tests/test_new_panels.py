@@ -175,7 +175,7 @@ def test_today_reads_repos_in_turns_and_starts_over_at_midnight(tmp_path, monkey
     paths = [tmp_path / f"r{i}" for i in range(4)]
     seen = []
 
-    def fake(path, since):
+    def fake(path, since, deadline=None):
         seen.append(path)
         return 1
 

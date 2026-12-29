@@ -22,7 +22,7 @@ from deskwatch.i18n import t
 from deskwatch.panel import Panel, sanitize
 from deskwatch.panels._agent_sources import UsageReader, local_midnight
 from deskwatch.panels.agents import short
-from deskwatch.panels.git import SCAN_EVERY, _git, default_roots, find_repos
+from deskwatch.panels.git import GIT_TIMEOUT, SCAN_EVERY, _git, default_roots, find_repos, time_left
 
 READ_BUDGET = 3.0  # seconds one refresh may spend on git
 
@@ -38,20 +38,23 @@ class TodayData:
     no_email: int = 0  # repos skipped because git has no user.email for them
 
 
-def commits_today(path: Path, since: float) -> int | None:
+def commits_today(path: Path, since: float, deadline: float | None = None) -> int | None:
     """Your commits on local branches since `since` (your = git's user.email).
 
     None when git has no user.email for the repo: without it there is no telling
     your commits from everyone else's, so none are counted.
     """
+    def left() -> float:
+        return GIT_TIMEOUT if deadline is None else time_left(deadline)
+
     try:
-        email = _git(path, "config", "user.email").strip()
+        email = _git(path, "config", "user.email", timeout=left()).strip()
     except (RuntimeError, OSError, subprocess.TimeoutExpired):
         email = ""
     if not email:
         return None
     out = _git(path, "log", "--branches", "--no-merges", "--fixed-strings",
-               f"--since=@{int(since)}", "--format=%at", f"--author=<{email}>")
+               f"--since=@{int(since)}", "--format=%at", f"--author=<{email}>", timeout=left())
     # --since looks at the commit date; a rebased old commit is not new work, so check the author date too.
     return sum(1 for line in out.splitlines() if line.strip().isdigit() and int(line) >= since)
 
@@ -96,7 +99,7 @@ class TodayPanel(Panel):
         for path in sorted(self._paths, key=lambda p: self._read_at.get(p, 0.0)):
             self._read_at[path] = time.monotonic()
             try:
-                self._counts[path] = commits_today(path, since)
+                self._counts[path] = commits_today(path, since, deadline)
             except (RuntimeError, OSError, subprocess.TimeoutExpired):
                 pass
             if time.monotonic() > deadline:

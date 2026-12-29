@@ -232,3 +232,12 @@ def test_a_filter_in_the_repo_config_never_runs(tmp_path):
     (repo / "a.txt").write_text("one")  # same size, newer time: git compares the content
     info = read_repo(repo)
     assert not marker.exists() and info.error is None
+
+
+def test_a_git_command_never_waits_longer_than_the_refresh_has_left():
+    from deskwatch.panels.git import GIT_TIMEOUT, time_left
+
+    now = time.monotonic()
+    assert time_left(now + 60) == GIT_TIMEOUT
+    assert 1.0 < time_left(now + 1.5) <= 1.5
+    assert time_left(now - 5) == 0.5
