@@ -13,7 +13,13 @@
 # it, but it does not delete it for you.
 set -eu
 
-SPEC="${DESKWATCH_SPEC:-git+https://github.com/mipuxen/deskwatch}"
+# DESKWATCH_REF picks what to install: a release tag (v0.2.0), a commit, or a branch.
+# Pin a tag or commit to get exactly the code you read; the default follows main.
+REF="${DESKWATCH_REF:-main}"
+case "$REF" in
+  *[!A-Za-z0-9._/-]*|-*) printf 'deskwatch install: DESKWATCH_REF has characters a git ref cannot have\n' >&2; exit 1 ;;
+esac
+SPEC="${DESKWATCH_SPEC:-git+https://github.com/mipuxen/deskwatch@$REF}"
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'deskwatch install: %s\n' "$*" >&2; exit 1; }

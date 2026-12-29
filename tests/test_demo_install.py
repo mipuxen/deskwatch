@@ -156,3 +156,13 @@ def test_demo_mode_never_runs_a_panel_that_has_no_demo_version(capsys, monkeypat
     monkeypatch.setattr(app, "discover", lambda: {**{k: v for k, v in DEMO_PANELS.items()}, "plugin": Plugin})
     assert app.main(["--demo", "status"]) == 0
     assert not ran
+
+
+def test_installer_can_pin_a_ref_and_refuses_odd_ones(tmp_path):
+    if shutil.which("sh") is None:
+        pytest.skip("no sh")
+    text = (ROOT / "install.sh").read_text()
+    assert 'REF="${DESKWATCH_REF:-main}"' in text and "@$REF" in text
+    out = subprocess.run(["sh", str(ROOT / "install.sh")], capture_output=True, text=True,
+                         env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "DESKWATCH_REF": "main;rm -rf ~"})
+    assert out.returncode == 1 and "DESKWATCH_REF" in out.stderr

@@ -43,7 +43,8 @@ curl -fsSL https://raw.githubusercontent.com/mipuxen/deskwatch/main/install.sh |
 ```
 
 [`install.sh`](install.sh) is short, read it first if you like. It uses `pipx` or `uv` if you have them, and otherwise a private
-virtual environment, and it never uses `sudo`. Then:
+virtual environment, and it never uses `sudo`. It installs the latest `main`; to install one exact version, pin it:
+`curl -fsSL ... | DESKWATCH_REF=<tag or commit> sh`. Then:
 
 ```bash
 deskwatch
