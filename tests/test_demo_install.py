@@ -134,3 +134,23 @@ def test_version_shows_where_it_runs_from(capsys):
     assert main(["--version"]) == 0
     out = capsys.readouterr().out
     assert f"deskwatch {__version__}" in out and "from " in out
+
+
+def test_demo_mode_never_runs_a_panel_that_has_no_demo_version(capsys, monkeypatch):
+    from deskwatch import app
+    from deskwatch.panel import Panel
+
+    ran = []
+
+    class Plugin(Panel):
+        id, title = "plugin", "Plugin"
+
+        def collect(self):
+            ran.append(1)
+
+        def render(self, data, width, height):
+            return ""
+
+    monkeypatch.setattr(app, "discover", lambda: {**{k: v for k, v in DEMO_PANELS.items()}, "plugin": Plugin})
+    assert app.main(["--demo", "status"]) == 0
+    assert not ran

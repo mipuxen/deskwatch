@@ -86,6 +86,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.github:
         os.environ["DESKWATCH_GITHUB"] = "1"
     available = discover()
+    if args.demo:
+        from deskwatch.demo import DEMO_PANELS
+
+        # Demo mode reads nothing real: a panel without a demo version (a plugin) is left out.
+        available = {pid: DEMO_PANELS[pid] for pid in available if pid in DEMO_PANELS}
 
     if args.list:
         for pid, cls in available.items():
@@ -104,11 +109,6 @@ def main(argv: list[str] | None = None) -> int:
     if not wanted:
         print("deskwatch: no panels available", file=sys.stderr)
         return 1
-
-    if args.demo:
-        from deskwatch.demo import DEMO_PANELS
-
-        available = {pid: DEMO_PANELS.get(pid, cls) for pid, cls in available.items()}
     workers = {pid: PanelWorker(available[pid]()) for pid in wanted}
     state = DashState(order=wanted, mouse=mouse_supported())
     console = Console(no_color=True) if args.no_color else Console()
