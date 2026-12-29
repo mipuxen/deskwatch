@@ -61,8 +61,10 @@ def test_installer_path_step_is_idempotent_and_opt_out():
 
 def test_installer_reinstalls_instead_of_keeping_an_old_copy():
     text = (ROOT / "install.sh").read_text()
-    # pip would skip a git URL whose version number did not change, so the old copy is removed first.
-    assert "pip uninstall" in text and "--no-cache-dir" in text
+    # pip would skip a git URL whose version number did not change, so the install is forced;
+    # the old copy is not removed first, so a failed update keeps the working one.
+    assert "--force-reinstall" in text and "--no-cache-dir" in text
+    assert "pip uninstall --quiet --yes deskwatch" not in text
 
 
 def _summary_row(ids, width):
