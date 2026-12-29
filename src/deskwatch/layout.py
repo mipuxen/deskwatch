@@ -292,6 +292,8 @@ def compose(
         y += row_h
 
     lines = lines[:avail]
+    # A panel cut off at the bottom keeps no click targets below the last row shown.
+    hits = [h for h in hits if h.y < head_n + avail]
     while len(lines) < avail:
         lines.append(_blank(width))
     if head_n:

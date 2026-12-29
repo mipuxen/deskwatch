@@ -242,3 +242,17 @@ def test_a_click_split_over_two_reads_is_one_click():
     assert parse(rest + "2;3M") == [parse("\x1b[<0;12;3M")[0]]
     assert split_partial("ab") == ("ab", "")
     assert split_partial("\x1b") == ("", "\x1b")
+
+
+def test_panels_that_do_not_fit_leave_no_click_targets():
+    panels = []
+    for i in range(8):
+        p = Ok()
+        p.id = f"p{i}"
+        panels.append(p)
+    workers = make(*panels)
+    state = DashState(order=[p.id for p in panels])
+    _, hits = screen(state, workers, w=60, h=12)
+    panel_rows = 12 - 1 - 0  # the last row is the status bar; no summary row under 14 rows
+    assert all(h.y < panel_rows for h in hits if h.action != "show")
+    assert "p7" not in {h.panel_id for h in hits}
