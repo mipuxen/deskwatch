@@ -350,3 +350,25 @@ def test_every_github_state_has_texts():
         assert f"github.{state}" in keys
         if state != "off":
             assert f"github.{state}_short" in keys
+
+
+def test_local_midnight_on_a_summer_time_day():
+    import os
+
+    if not hasattr(time, "tzset"):
+        pytest.skip("no tzset on this platform")
+    old = os.environ.get("TZ")
+    os.environ["TZ"] = "Europe/Berlin"
+    time.tzset()
+    try:
+        # 2026-03-29: clocks go from 02:00 to 03:00. At 12:00 local, midnight was 11 hours ago, not 12.
+        noon = time.mktime((2026, 3, 29, 12, 0, 0, 0, 0, -1))
+        m = local_midnight(noon)
+        assert time.localtime(m)[:6] == (2026, 3, 29, 0, 0, 0)
+        assert noon - m == 11 * 3600
+    finally:
+        if old is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = old
+        time.tzset()

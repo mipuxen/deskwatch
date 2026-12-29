@@ -441,7 +441,9 @@ def _prune(fs: FileState, before: float) -> None:
 def local_midnight(now: float) -> float:
     """Epoch seconds of the start of today in the local time zone."""
     lt = time.localtime(now)
-    return now - (lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec) - (now % 1)
+    # mktime asks the time zone rules, so a day that changed to or from summer
+    # time still starts at its real midnight (subtracting hours would be off by one).
+    return time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, 0, 0, -1))
 
 
 def _tilde(path: Path) -> str:
